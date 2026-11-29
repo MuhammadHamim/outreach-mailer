@@ -158,21 +158,27 @@ export default function Documents() {
 
       {!docs ? <div className="spinner" /> : docs.length === 0 ? zone('big') : (
         <>
-          <div className="toolbar">
-            <div className="input-icon grow"><Search size={16} /><input placeholder="Search files" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search files" /></div>
-            <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort files">
-              {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
-            <div className="seg" role="group" aria-label="Layout">
-              <button className={view === 'grid' ? 'on' : ''} onClick={() => setView('grid')} title="Grid" aria-pressed={view === 'grid'}><LayoutGrid size={16} /></button>
-              <button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')} title="List" aria-pressed={view === 'list'}><List size={16} /></button>
+          <div className="dm-controls">
+            <div className="dm-bar">
+              <div className="input-icon grow">
+                <Search size={16} />
+                <input placeholder="Search files" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search files" />
+                {q && <button className="dm-clear" onClick={() => setQ('')} aria-label="Clear search" title="Clear"><X size={14} /></button>}
+              </div>
+              <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort files">
+                {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+              <div className="seg" role="group" aria-label="Layout">
+                <button className={view === 'grid' ? 'on' : ''} onClick={() => setView('grid')} title="Grid" aria-pressed={view === 'grid'}><LayoutGrid size={16} /></button>
+                <button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')} title="List" aria-pressed={view === 'list'}><List size={16} /></button>
+              </div>
             </div>
-          </div>
-          <div className="status-tabs">
-            <button className={!kind ? 'on' : ''} onClick={() => setKind('')}>All <b>{docs.length}</b></button>
-            {KINDS.filter(([k]) => kinds[k]).map(([k, l]) => (
-              <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(kind === k ? '' : k)}>{l} <b>{kinds[k]}</b></button>
-            ))}
+            <div className="status-tabs">
+              <button className={!kind ? 'on' : ''} onClick={() => setKind('')}>All <b>{docs.length}</b></button>
+              {KINDS.filter(([k]) => kinds[k]).map(([k, l]) => (
+                <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(kind === k ? '' : k)}>{l} <b>{kinds[k]}</b></button>
+              ))}
+            </div>
           </div>
 
           {sel.size > 0 && (

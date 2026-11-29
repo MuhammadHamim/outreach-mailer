@@ -50,7 +50,10 @@ textarea:focus-visible {
   height: 100vh;
   height: 100dvh;
   display: grid;
-  grid-template-columns: minmax(0, 1fr); /* never let wide content stretch the window */
+  grid-template-columns: minmax(
+    0,
+    1fr
+  ); /* never let wide content stretch the window */
   grid-template-rows: var(--titlebar-h) minmax(0, 1fr) var(--statusbar-h);
   background: var(--chrome);
   overflow: hidden;
@@ -549,7 +552,10 @@ button {
 
 /* ---------- small-screen overflow fixes (pre-existing in the old layout) ---------- */
 .sig-cards {
-  grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); /* was a hard 380px minimum */
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(380px, 100%), 1fr)
+  ); /* was a hard 380px minimum */
 }
 .prof-chk.prof-assist {
   white-space: normal;

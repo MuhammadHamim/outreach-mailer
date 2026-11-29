@@ -1,0 +1,68 @@
+/* UI refresh: alignment fixes (Documents, toolbars), Professors table head, resizable pipeline board.
+   Loaded last so it can override earlier rules. Uses the theme variables only. */
+
+/* ---------- shared: controls line up and share one height ---------- */
+.toolbar { align-items: center; }
+.toolbar .seg, .dm-bar .seg { margin: 0; flex: none; padding: 0; gap: 0; flex-wrap: nowrap; border-radius: var(--radius-sm); background: var(--surface); }
+.toolbar select, .dm-bar select { height: 38px; }
+.toolbar .input-icon input, .dm-bar .input-icon input { height: 38px; }
+.seg button { height: 36px; }
+.btn-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- Documents: one tidy control block ---------- */
+.dm-controls { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.dm-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dm-bar .input-icon { flex: 1 1 260px; min-width: 200px; margin: 0; }
+.dm-bar select { width: auto; min-width: 160px; flex: none; }
+.dm-bar .input-icon svg { pointer-events: none; }
+.dm-bar .input-icon input { width: 100%; padding-right: 34px; }
+.dm-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 0; border-radius: 99px; background: transparent; color: var(--muted); cursor: pointer; }
+.dm-clear:hover { background: var(--surface-2); color: var(--text); }
+.dm-controls .status-tabs { margin: 0; padding: 0; gap: 8px; flex-wrap: wrap; overflow: visible; }
+.dm-controls .status-tabs button { padding: 5px 12px; }
+@media (max-width: 640px) {
+  .dm-bar select { flex: 1 1 140px; width: 100%; }
+}
+
+/* ---------- Professors: actions sit on top of the table ---------- */
+.prof-tablehead { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--surface); }
+
+/* ---------- Pipeline: flexible board ---------- */
+.board { display: flex; grid-auto-flow: initial; grid-auto-columns: initial; gap: 12px; align-items: flex-start; overflow-x: auto; padding-bottom: 14px; scroll-padding: 12px; }
+.board.resizing { cursor: col-resize; user-select: none; }
+.bcol { position: relative; flex: 1 0 260px; min-width: 220px; max-width: 640px; }
+.bcol.col-dragging { opacity: 0.45; }
+.bcol.col-over { border-color: var(--primary); box-shadow: -4px 0 0 var(--primary); }
+.bcol-head { gap: 6px; padding: 8px 6px 8px 4px; }
+.bcol-grip { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 24px; flex: none; color: var(--muted); cursor: grab; border-radius: 6px; }
+.bcol-grip:hover { background: var(--surface); color: var(--text); }
+.bcol-grip:active { cursor: grabbing; }
+.bcol-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bcol-rename { flex: 1; min-width: 0; height: 28px; padding: 2px 8px; font: inherit; font-weight: 700; }
+.bcol-tools { display: inline-flex; align-items: center; gap: 0; max-width: 0; overflow: hidden; opacity: 0; transition: opacity 0.12s, max-width 0.15s; }
+.bcol:hover .bcol-tools, .bcol:focus-within .bcol-tools { max-width: 140px; opacity: 1; }
+.bcol-tools .icon-btn { width: 24px; height: 24px; flex: none; }
+.bcol-tools .icon-btn.danger:hover { color: var(--red); }
+@media (hover: none) { .bcol-tools { max-width: 140px; opacity: 1; } }
+.bcol.s-custom .bcol-head { border-top-color: var(--primary); }
+.bcol-resize { position: absolute; top: 0; right: -7px; bottom: 0; width: 12px; cursor: col-resize; z-index: 3; touch-action: none; }
+.bcol-resize::after { content: ""; position: absolute; top: 14px; bottom: 14px; left: 5px; width: 2px; border-radius: 2px; background: transparent; transition: background 0.12s; }
+.bcol:hover .bcol-resize::after, .board.resizing .bcol-resize::after { background: var(--border); }
+.bcol-resize:hover::after { background: var(--primary); }
+.bcard.card-over { box-shadow: 0 -3px 0 var(--primary); }
+.bcol-add { flex: 0 0 220px; padding-top: 4px; }
+.bcol-add .btn { width: 100%; justify-content: center; border-style: dashed; background: transparent; }
+.bcol-add input { width: 100%; }
+.page-head .pipe-tools { gap: 8px; }
+
+/* ---------- general polish ---------- */
+.card { transition: box-shadow 0.15s, border-color 0.15s; }
+.dm-card:hover { border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08); }
+.btn, .icon-btn, .status-tabs button, .seg button { transition: background 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s; }
+:where(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.board, .bcol-body, .status-tabs { scrollbar-width: thin; }
+
+/* ---------- email preview: message and signature are separate blocks ---------- */
+.email-html .eh-body { font-size: 14px; line-height: 1.6; padding-bottom: 16px; word-break: break-word; }
+.email-html .eh-sigwrap { padding-top: 14px; border-top: 1px solid #e2e8f0; }
+.email-html .eh-rest { margin-top: 16px; padding-top: 12px; border-top: 1px dashed #cbd5e1; color: #475569; font-size: 12.5px; }

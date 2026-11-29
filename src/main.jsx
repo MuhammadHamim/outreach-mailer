@@ -6,6 +6,7 @@ import './styles.css';
 import './desktop.css';
 import './insights.css';
 import './polish.css';
+import './ui-refresh.css';
 import './resume/core/fontFaces';
 import { applyTheme } from './theme.jsx';
 

@@ -42,7 +42,8 @@ import { LintSummary } from "../Lint.jsx";
 import { CategoryChip } from "../Insights.jsx";
 
 // forget ?compose=... once the window is closed, so a reload does not open it again
-const clearQuery = () => window.history.replaceState(null, "", window.location.pathname);
+const clearQuery = () =>
+  window.history.replaceState(null, "", window.location.pathname);
 
 const STATUSES = [
   "draft",
@@ -58,7 +59,12 @@ const localInput = (d) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const DAY = 86400000;
 // one-line plain-text snippet of a body (shown under the subject)
-const snip = (b = "") => b.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+const snip = (b = "") =>
+  b
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
 const SORTS = [
   ["", "Default order"],
   ["recipient", "Recipient A–Z"],
@@ -66,8 +72,14 @@ const SORTS = [
   ["time", "Send time"],
 ];
 const SHORTCUTS = [
-  ["/", "Search"], ["c", "Compose"], ["↑ ↓", "Move"], ["x", "Tick / untick"],
-  ["s", "Schedule"], ["↵", "Open & edit"], ["Esc", "Close preview"], ["?", "This help"],
+  ["/", "Search"],
+  ["c", "Compose"],
+  ["↑ ↓", "Move"],
+  ["x", "Tick / untick"],
+  ["s", "Schedule"],
+  ["↵", "Open & edit"],
+  ["Esc", "Close preview"],
+  ["?", "This help"],
 ];
 
 const TAG_COLORS = [
@@ -128,7 +140,9 @@ export default function Emails() {
     [modal, setModal] = useState(() => {
       // the Pipeline board links here with ?compose=1&to=<email>&name=<name>
       const p = new URLSearchParams(window.location.search);
-      return p.get("compose") ? { type: "compose", to: p.get("to") || "", name: p.get("name") || "" } : null;
+      return p.get("compose")
+        ? { type: "compose", to: p.get("to") || "", name: p.get("name") || "" }
+        : null;
     }),
     [inbox, setInbox] = useState({}),
     [syncing, setSyncing] = useState(false),
@@ -214,11 +228,11 @@ export default function Emails() {
       ? isDue(e)
       : k === "auto"
         ? !!e.auto && e.status === "draft"
-      : k === "unread"
-        ? !!e.unread
-        : k === "noreply"
-          ? ["sent"].includes(e.status) && !e.replyCount && !e.parentId
-          : true;
+        : k === "unread"
+          ? !!e.unread
+          : k === "noreply"
+            ? ["sent"].includes(e.status) && !e.replyCount && !e.parentId
+            : true;
   const shown = useMemo(() => {
     const list = base.filter(
       (e) => (!status || e.status === status) && (!quick || quickOf(e, quick)),
@@ -252,25 +266,55 @@ export default function Emails() {
   useEffect(() => {
     const k = (ev) => {
       if (modal || ev.metaKey || ev.ctrlKey || ev.altKey) return;
-      if (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(ev.target.tagName) || ev.target.isContentEditable) return;
-      if (ev.key === "/") { ev.preventDefault(); document.querySelector(".em-search input")?.focus(); return; }
-      if (ev.key === "?") { setHelp((h) => !h); return; }
-      if (ev.key === "c") { setModal({ type: "compose" }); return; }
-      if (ev.key === "x" && active) { toggle(active); return; }
-      if (ev.key === "s" && (sel.size || active)) { if (!sel.size) setSel(new Set([active])); setModal({ type: "schedule" }); return; }
+      if (
+        /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(ev.target.tagName) ||
+        ev.target.isContentEditable
+      )
+        return;
+      if (ev.key === "/") {
+        ev.preventDefault();
+        document.querySelector(".em-search input")?.focus();
+        return;
+      }
+      if (ev.key === "?") {
+        setHelp((h) => !h);
+        return;
+      }
+      if (ev.key === "c") {
+        setModal({ type: "compose" });
+        return;
+      }
+      if (ev.key === "x" && active) {
+        toggle(active);
+        return;
+      }
+      if (ev.key === "s" && (sel.size || active)) {
+        if (!sel.size) setSel(new Set([active]));
+        setModal({ type: "schedule" });
+        return;
+      }
       if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
         ev.preventDefault();
         const i = shown.findIndex((e) => e.id === active),
-          n = shown[Math.min(shown.length - 1, Math.max(0, i + (ev.key === "ArrowDown" ? 1 : -1)))];
+          n =
+            shown[
+              Math.min(
+                shown.length - 1,
+                Math.max(0, i + (ev.key === "ArrowDown" ? 1 : -1)),
+              )
+            ];
         if (n) setActive(n.id);
-      } else if (ev.key === "Enter" && open) setModal({ type: "edit", id: open.id });
+      } else if (ev.key === "Enter" && open)
+        setModal({ type: "edit", id: open.id });
       else if (ev.key === "Escape" && active) setActive(null);
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [modal, shown, active, open, sel]);
   useEffect(() => {
-    document.querySelector(".trow.active")?.scrollIntoView({ block: "nearest" });
+    document
+      .querySelector(".trow.active")
+      ?.scrollIntoView({ block: "nearest" });
   }, [active]);
   const allSel = shown.length > 0 && shown.every((e) => sel.has(e.id));
   const toggle = (id) =>
@@ -304,14 +348,25 @@ export default function Emails() {
       const todo = pairs.filter((p) => p.subject.trim());
       if (!todo.length) throw new Error("Nothing to change");
       if (todo.every((p) => p.subject === todo[0].subject))
-        await api.post("/api/emails/bulk", { ids: todo.map((p) => p.id), patch: { subject: todo[0].subject } });
+        await api.post("/api/emails/bulk", {
+          ids: todo.map((p) => p.id),
+          patch: { subject: todo[0].subject },
+        });
       else
         for (let i = 0; i < todo.length; i += 8)
-          await Promise.all(todo.slice(i, i + 8).map((p) => api.patch(`/api/emails/${p.id}`, { subject: p.subject })));
+          await Promise.all(
+            todo
+              .slice(i, i + 8)
+              .map((p) =>
+                api.patch(`/api/emails/${p.id}`, { subject: p.subject }),
+              ),
+          );
     }, "Subjects updated");
   const copyAddresses = async (rows) => {
     const list = [...new Set(rows.map((e) => e.to).filter(Boolean))];
-    (await copyText(list.join(", "))) ? toast(`Copied ${list.length} address${list.length === 1 ? "" : "es"}`) : toast("Could not copy", "err");
+    (await copyText(list.join(", ")))
+      ? toast(`Copied ${list.length} address${list.length === 1 ? "" : "es"}`)
+      : toast("Could not copy", "err");
   };
   const delBatch = () =>
     batch &&
@@ -368,95 +423,122 @@ export default function Emails() {
             <Inbox size={16} className={syncing ? "spin" : ""} />{" "}
             {syncing ? "Checking…" : "Check replies"}
           </button>
-          <button className="btn" onClick={() => setModal({ type: "subject" })} title="Saved subject lines, placeholders and bulk changes">
+          <button
+            className="btn"
+            onClick={() => setModal({ type: "subject" })}
+            title="Saved subject lines, placeholders and bulk changes"
+          >
             <Bookmark size={16} /> Subjects
           </button>
-          <button className="icon-btn" onClick={() => load()} title="Refresh" aria-label="Refresh">
+          <button
+            className="icon-btn"
+            onClick={() => load()}
+            title="Refresh"
+            aria-label="Refresh"
+          >
             <RefreshCw size={16} />
           </button>
-          <button className="icon-btn" onClick={() => setHelp((h) => !h)} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" aria-expanded={help}>
+          <button
+            className="icon-btn"
+            onClick={() => setHelp((h) => !h)}
+            title="Keyboard shortcuts (?)"
+            aria-label="Keyboard shortcuts"
+            aria-expanded={help}
+          >
             <Keyboard size={16} />
           </button>
         </div>
       </header>
       {help && (
         <div className="card pad em-help" role="note">
-          {SHORTCUTS.map(([k, d]) => (<span key={k}><kbd>{k}</kbd> {d}</span>))}
+          {SHORTCUTS.map(([k, d]) => (
+            <span key={k}>
+              <kbd>{k}</kbd> {d}
+            </span>
+          ))}
         </div>
       )}
       {inbox.error && <div className="banner warn">{inbox.error}</div>}
 
       <section className="card em-controls">
-      <div className="status-tabs">
-        <button className={!status ? "on" : ""} onClick={() => setStatus("")}>
-          All <b>{base.length}</b>
-        </button>
-        {STATUSES.filter((s) => s !== "missed" || counts.missed).map((s) => (
-          <button
-            key={s}
-            className={status === s ? "on" : ""}
-            onClick={() => setStatus(status === s ? "" : s)}
-          >
-            {s} <b>{counts[s] || 0}</b>
+        <div className="status-tabs">
+          <button className={!status ? "on" : ""} onClick={() => setStatus("")}>
+            All <b>{base.length}</b>
           </button>
-        ))}
-      </div>
-
-      <div className="quick-row">
-        {[
-          ["due", `Follow-up due`, BellRing],
-          ["unread", "Unread replies", MessageCircle],
-          ["noreply", "No reply yet", Mail],
-          ["auto", "Auto follow-up drafts", CornerUpLeft],
-        ].map(([k, l, Icon]) => (
-          <button
-            key={k}
-            className={`qchip ${quick === k ? "on" : ""} ${k}`}
-            onClick={() => setQuick(quick === k ? "" : k)}
-          >
-            <Icon size={14} /> {l} <b>{qc[k]}</b>
-          </button>
-        ))}
-        <span className="muted small qinfo">
-          Follow-up is due {cfg.followUpDays} days after sending when nobody
-          replied (change in Settings).
-        </span>
-      </div>
-
-      <div className="toolbar">
-        <div className="input-icon grow em-search">
-          <Search size={16} />
-          <input
-            placeholder="Search name, email, subject or tag  ( / )"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
+          {STATUSES.filter((s) => s !== "missed" || counts.missed).map((s) => (
+            <button
+              key={s}
+              className={status === s ? "on" : ""}
+              onClick={() => setStatus(status === s ? "" : s)}
+            >
+              {s} <b>{counts[s] || 0}</b>
+            </button>
+          ))}
         </div>
-        <select value={batch} onChange={(e) => setBatch(e.target.value)}>
-          <option value="">All batches</option>
-          {batches.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name} ({b.count})
-            </option>
+
+        <div className="quick-row">
+          {[
+            ["due", `Follow-up due`, BellRing],
+            ["unread", "Unread replies", MessageCircle],
+            ["noreply", "No reply yet", Mail],
+            ["auto", "Auto follow-up drafts", CornerUpLeft],
+          ].map(([k, l, Icon]) => (
+            <button
+              key={k}
+              className={`qchip ${quick === k ? "on" : ""} ${k}`}
+              onClick={() => setQuick(quick === k ? "" : k)}
+            >
+              <Icon size={14} /> {l} <b>{qc[k]}</b>
+            </button>
           ))}
-        </select>
-        <select value={tag} onChange={(e) => setTag(e.target.value)}>
-          <option value="">All tags</option>
-          {allTags.map(([t, n]) => (
-            <option key={t} value={t}>
-              {t} ({n})
-            </option>
-          ))}
-        </select>
-        <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort emails">
-          {SORTS.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
-        </select>
-        {batch && (
-          <button className="btn danger-o" onClick={delBatch}>
-            <Trash2 size={16} /> Delete batch
-          </button>
-        )}
-      </div>
+          <span className="muted small qinfo">
+            Follow-up is due {cfg.followUpDays} days after sending when nobody
+            replied (change in Settings).
+          </span>
+        </div>
+
+        <div className="toolbar">
+          <div className="input-icon grow em-search">
+            <Search size={16} />
+            <input
+              placeholder="Search name, email, subject or tag  ( / )"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+          <select value={batch} onChange={(e) => setBatch(e.target.value)}>
+            <option value="">All batches</option>
+            {batches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name} ({b.count})
+              </option>
+            ))}
+          </select>
+          <select value={tag} onChange={(e) => setTag(e.target.value)}>
+            <option value="">All tags</option>
+            {allTags.map(([t, n]) => (
+              <option key={t} value={t}>
+                {t} ({n})
+              </option>
+            ))}
+          </select>
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            aria-label="Sort emails"
+          >
+            {SORTS.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+          {batch && (
+            <button className="btn danger-o" onClick={delBatch}>
+              <Trash2 size={16} /> Delete batch
+            </button>
+          )}
+        </div>
       </section>
 
       <div className="count-line">
@@ -470,7 +552,10 @@ export default function Emails() {
           )}
         </span>
         {shown.length > 0 && !allSel && (
-          <button className="linkbtn" onClick={() => setSel(new Set(shown.map((e) => e.id)))}>
+          <button
+            className="linkbtn"
+            onClick={() => setSel(new Set(shown.map((e) => e.id)))}
+          >
             Select all {shown.length}
           </button>
         )}
@@ -482,43 +567,73 @@ export default function Emails() {
       </div>
 
       {sel.size > 0 && (
-        <div className="bulkbar em-bulk" role="toolbar" aria-label="Actions for selected emails">
+        <div
+          className="bulkbar em-bulk"
+          role="toolbar"
+          aria-label="Actions for selected emails"
+        >
           <span>
             <b>{sel.size}</b> selected
           </span>
           <div className="bgroup">
-            <button className="btn primary" onClick={() => setModal({ type: "schedule" })}>
+            <button
+              className="btn primary"
+              onClick={() => setModal({ type: "schedule" })}
+            >
               <CalendarClock size={16} /> Schedule
             </button>
-            <button className="btn" onClick={unschedule} title="Move scheduled emails back to drafts">
+            <button
+              className="btn"
+              onClick={unschedule}
+              title="Move scheduled emails back to drafts"
+            >
               <Undo2 size={16} /> Unschedule
             </button>
           </div>
           <div className="bgroup">
-            <button className="btn" onClick={() => setModal({ type: "subject" })}>
+            <button
+              className="btn"
+              onClick={() => setModal({ type: "subject" })}
+            >
               <Bookmark size={16} /> Subject
             </button>
             <button className="btn" onClick={() => setModal({ type: "tags" })}>
               <Tag size={16} /> Tags
             </button>
-            <button className="btn" onClick={() => setModal({ type: "attach" })}>
+            <button
+              className="btn"
+              onClick={() => setModal({ type: "attach" })}
+            >
               <Paperclip size={16} /> Files
             </button>
           </div>
           <div className="bgroup">
-            {selRows.some((e) => e.status === "sent" && !e.replyCount && !e.parentId) && (
-              <button className="btn" onClick={() => setModal({ type: "followup" })}>
+            {selRows.some(
+              (e) => e.status === "sent" && !e.replyCount && !e.parentId,
+            ) && (
+              <button
+                className="btn"
+                onClick={() => setModal({ type: "followup" })}
+              >
                 <CornerUpLeft size={16} /> Follow up
               </button>
             )}
-            <button className="btn" onClick={() => copyAddresses(selRows)} title="Copy the email addresses of the selected rows">
+            <button
+              className="btn"
+              onClick={() => copyAddresses(selRows)}
+              title="Copy the email addresses of the selected rows"
+            >
               <Copy size={16} /> Copy emails
             </button>
           </div>
           <button className="btn danger-o" onClick={del}>
             <Trash2 size={16} /> Delete
           </button>
-          <button className="icon-btn" onClick={() => setSel(new Set())} aria-label="Clear selection">
+          <button
+            className="icon-btn"
+            onClick={() => setSel(new Set())}
+            aria-label="Clear selection"
+          >
             <X size={16} />
           </button>
         </div>
@@ -589,7 +704,9 @@ export default function Emails() {
                           <TagChip key={t} t={t} />
                         ))}
                       {(e.tags || []).length > 3 && (
-                        <span className="muted small">+{e.tags.length - 3}</span>
+                        <span className="muted small">
+                          +{e.tags.length - 3}
+                        </span>
                       )}
                     </span>
                   )}
@@ -639,15 +756,36 @@ export default function Emails() {
                       ? fmtTime(e.sendAt, tz)
                       : "-"}
                 </span>
-                <span className="trow-actions" onClick={(ev) => ev.stopPropagation()}>
-                  <button className="icon-btn" title="Open & edit" aria-label="Open and edit" onClick={() => setModal({ type: "edit", id: e.id })}>
+                <span
+                  className="trow-actions"
+                  onClick={(ev) => ev.stopPropagation()}
+                >
+                  <button
+                    className="icon-btn"
+                    title="Open & edit"
+                    aria-label="Open and edit"
+                    onClick={() => setModal({ type: "edit", id: e.id })}
+                  >
                     <Pencil size={15} />
                   </button>
-                  <button className="icon-btn" title="Copy email address" aria-label="Copy email address" onClick={() => copyAddresses([e])}>
+                  <button
+                    className="icon-btn"
+                    title="Copy email address"
+                    aria-label="Copy email address"
+                    onClick={() => copyAddresses([e])}
+                  >
                     <Copy size={15} />
                   </button>
                   {!["sent", "replied", "sending"].includes(e.status) && (
-                    <button className="icon-btn" title="Schedule this email" aria-label="Schedule this email" onClick={() => { setSel(new Set([e.id])); setModal({ type: "schedule" }); }}>
+                    <button
+                      className="icon-btn"
+                      title="Schedule this email"
+                      aria-label="Schedule this email"
+                      onClick={() => {
+                        setSel(new Set([e.id]));
+                        setModal({ type: "schedule" });
+                      }}
+                    >
                       <CalendarClock size={15} />
                     </button>
                   )}
@@ -663,8 +801,14 @@ export default function Emails() {
             docs={docs}
             onClose={() => setActive(null)}
             onEdit={() => setModal({ type: "edit", id: open.id })}
-            onSchedule={() => { setSel(new Set([open.id])); setModal({ type: "schedule" }); }}
-            onTags={() => { setSel(new Set([open.id])); setModal({ type: "tags" }); }}
+            onSchedule={() => {
+              setSel(new Set([open.id]));
+              setModal({ type: "schedule" });
+            }}
+            onTags={() => {
+              setSel(new Set([open.id]));
+              setModal({ type: "tags" });
+            }}
             onFollowUp={() => setModal({ type: "followup", only: [open.id] })}
           />
         )}
@@ -714,7 +858,11 @@ export default function Emails() {
         />
       )}
       {modal?.type === "subject" && (
-        <SubjectModal rows={selRows} onClose={() => setModal(null)} onApply={applySubjects} />
+        <SubjectModal
+          rows={selRows}
+          onClose={() => setModal(null)}
+          onApply={applySubjects}
+        />
       )}
       {modal?.type === "tags" && (
         <TagModal
@@ -855,8 +1003,11 @@ export function ScheduleModal({ ids, tz, onClose, onDone }) {
             Cancel
           </button>
           {f.mode === "now" || prev ? (
-            <button className="btn primary" disabled={busy || (lint?.withErrors > 0 && !force)}
-              onClick={confirm_}>
+            <button
+              className="btn primary"
+              disabled={busy || (lint?.withErrors > 0 && !force)}
+              onClick={confirm_}
+            >
               <Send size={16} />{" "}
               {f.mode === "now" ? "Send now" : "Confirm schedule"}
             </button>
@@ -1106,7 +1257,12 @@ function FollowUpModal({ rows, docs, onClose, onCreate }) {
             className="btn primary"
             disabled={!rows.length || !body.trim()}
             onClick={() =>
-              onCreate({ body, quote, attachments: [...att], sigHtml: sig?.html || "" })
+              onCreate({
+                body,
+                quote,
+                attachments: [...att],
+                sigHtml: sig?.html || "",
+              })
             }
           >
             <CornerUpLeft size={16} /> Create {rows.length} draft
@@ -1516,9 +1672,15 @@ function EditModal({
           {email.html && (
             <>
               <span className="lbl">Preview with signature</span>
-              <EmailHtml id={email.id} html={email.html} className="mail-preview" />
+              <EmailHtml
+                id={email.id}
+                html={email.html}
+                className="mail-preview"
+              />
               {f.body !== email.body && (
-                <p className="muted small">Save to refresh this preview after editing the message.</p>
+                <p className="muted small">
+                  Save to refresh this preview after editing the message.
+                </p>
               )}
             </>
           )}
@@ -1639,56 +1801,105 @@ function AttachModal({ docs, count, onClose, onSave }) {
 
 const LIB_KEY = "om_subjects";
 const loadLib = () => {
-  try { const v = JSON.parse(localStorage.getItem(LIB_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
+  try {
+    const v = JSON.parse(localStorage.getItem(LIB_KEY) || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
 };
 const nameOf = (e) => e.toName || (e.to || "").split("@")[0];
 const firstOf = (e) => nameOf(e).trim().split(/\s+/)[0] || "";
 const fillSubject = (t, e) =>
-  t.replace(/\{name\}/gi, nameOf(e)).replace(/\{first(?:name)?\}/gi, firstOf(e)).replace(/\{email\}/gi, e.to || "");
-const MODES = [["replace", "Replace"], ["prefix", "Add before"], ["suffix", "Add after"], ["find", "Find & replace"]];
+  t
+    .replace(/\{name\}/gi, nameOf(e))
+    .replace(/\{first(?:name)?\}/gi, firstOf(e))
+    .replace(/\{email\}/gi, e.to || "");
+const MODES = [
+  ["replace", "Replace"],
+  ["prefix", "Add before"],
+  ["suffix", "Add after"],
+  ["find", "Find & replace"],
+];
 
 // Subject manager: a saved library of subject lines, {name} / {firstName} / {email} placeholders and bulk changes
 function SubjectModal({ rows, onClose, onApply }) {
   const toast = useToast();
-  const [lib, setLib] = useState(loadLib), [mode, setMode] = useState("replace");
-  const [a, setA] = useState(""), [b, setB] = useState("");
+  const [lib, setLib] = useState(loadLib),
+    [mode, setMode] = useState("replace");
+  const [a, setA] = useState(""),
+    [b, setB] = useState("");
   const save = (next) => {
     setLib(next);
-    try { localStorage.setItem(LIB_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+    try {
+      localStorage.setItem(LIB_KEY, JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
   };
-  const editable = rows.filter((e) => !["sent", "replied", "sending"].includes(e.status));
+  const editable = rows.filter(
+    (e) => !["sent", "replied", "sending"].includes(e.status),
+  );
   const skipped = rows.length - editable.length;
   const result = (e) => {
     const cur = e.subject || "";
     if (mode === "replace") return fillSubject(a, e).trim();
-    if (mode === "prefix") return `${fillSubject(a, e).trimEnd()} ${cur}`.trim();
-    if (mode === "suffix") return `${cur} ${fillSubject(a, e).trimStart()}`.trim();
+    if (mode === "prefix")
+      return `${fillSubject(a, e).trimEnd()} ${cur}`.trim();
+    if (mode === "suffix")
+      return `${cur} ${fillSubject(a, e).trimStart()}`.trim();
     return a ? cur.split(a).join(fillSubject(b, e)) : cur;
   };
-  const pairs = editable.map((e) => ({ id: e.id, subject: result(e), was: e.subject || "" }));
+  const pairs = editable.map((e) => ({
+    id: e.id,
+    subject: result(e),
+    was: e.subject || "",
+  }));
   const changed = pairs.filter((p) => p.subject.trim() && p.subject !== p.was);
   const add = (tok) => setA((x) => x + tok);
   const remember = () => {
     const t = a.trim();
     if (!t || mode !== "replace") return;
-    save([{ id: Date.now().toString(36), text: t, pinned: false }, ...lib.filter((x) => x.text !== t)].slice(0, 40));
+    save(
+      [
+        { id: Date.now().toString(36), text: t, pinned: false },
+        ...lib.filter((x) => x.text !== t),
+      ].slice(0, 40),
+    );
     toast("Saved to your subjects");
   };
-  const sorted = [...lib].sort((x, y) => Number(!!y.pinned) - Number(!!x.pinned));
+  const sorted = [...lib].sort(
+    (x, y) => Number(!!y.pinned) - Number(!!x.pinned),
+  );
   const apply = () => {
     if (mode === "replace" && a.trim() && !lib.some((x) => x.text === a.trim()))
-      save([{ id: Date.now().toString(36), text: a.trim(), pinned: false }, ...lib].slice(0, 40));
+      save(
+        [
+          { id: Date.now().toString(36), text: a.trim(), pinned: false },
+          ...lib,
+        ].slice(0, 40),
+      );
     onApply(changed);
   };
   return (
     <Modal
       wide
-      title={rows.length ? `Subjects · ${rows.length} email${rows.length === 1 ? "" : "s"}` : "Subjects"}
+      title={
+        rows.length
+          ? `Subjects · ${rows.length} email${rows.length === 1 ? "" : "s"}`
+          : "Subjects"
+      }
       onClose={onClose}
       footer={
         <>
-          <button className="btn" onClick={onClose}>Close</button>
-          <button className="btn primary" disabled={!changed.length} onClick={apply}>
+          <button className="btn" onClick={onClose}>
+            Close
+          </button>
+          <button
+            className="btn primary"
+            disabled={!changed.length}
+            onClick={apply}
+          >
             Apply to {changed.length} email{changed.length === 1 ? "" : "s"}
           </button>
         </>
@@ -1697,15 +1908,45 @@ function SubjectModal({ rows, onClose, onApply }) {
       <div className="sm-grid">
         <div className="sm-edit">
           {rows.length === 0 && (
-            <p className="muted small">Tick emails in the list to apply a subject. You can still build your library here.</p>
+            <p className="muted small">
+              Tick emails in the list to apply a subject. You can still build
+              your library here.
+            </p>
           )}
-          <div className="seg wide" role="tablist" aria-label="How to change the subject">
+          <div
+            className="seg wide"
+            role="tablist"
+            aria-label="How to change the subject"
+          >
             {MODES.map(([k, l]) => (
-              <button key={k} className={mode === k ? "on" : ""} onClick={() => setMode(k)} role="tab" aria-selected={mode === k}>{l}</button>
+              <button
+                key={k}
+                className={mode === k ? "on" : ""}
+                onClick={() => setMode(k)}
+                role="tab"
+                aria-selected={mode === k}
+              >
+                {l}
+              </button>
             ))}
           </div>
-          <Field label={mode === "find" ? "Find" : mode === "replace" ? "New subject" : "Text to add"}>
-            <input autoFocus value={a} onChange={(e) => setA(e.target.value)} placeholder={mode === "replace" ? "Prospective PhD student: {firstName}" : ""} />
+          <Field
+            label={
+              mode === "find"
+                ? "Find"
+                : mode === "replace"
+                  ? "New subject"
+                  : "Text to add"
+            }
+          >
+            <input
+              autoFocus
+              value={a}
+              onChange={(e) => setA(e.target.value)}
+              placeholder={
+                mode === "replace" ? "Prospective PhD student: {firstName}" : ""
+              }
+            />
           </Field>
           {mode === "find" && (
             <Field label="Replace with">
@@ -1715,46 +1956,103 @@ function SubjectModal({ rows, onClose, onApply }) {
           <div className="sm-tokens">
             <span className="muted small">Insert</span>
             {["{name}", "{firstName}", "{email}"].map((t) => (
-              <button key={t} type="button" className="tagchip btn-like" onClick={() => add(t)}>{t}</button>
+              <button
+                key={t}
+                type="button"
+                className="tagchip btn-like"
+                onClick={() => add(t)}
+              >
+                {t}
+              </button>
             ))}
             {mode === "replace" && (
-              <button type="button" className="btn small" disabled={!a.trim()} onClick={remember}>
+              <button
+                type="button"
+                className="btn small"
+                disabled={!a.trim()}
+                onClick={remember}
+              >
                 <Bookmark size={13} /> Save to library
               </button>
             )}
           </div>
-          {skipped > 0 && <p className="muted small">{skipped} already sent email{skipped === 1 ? " is" : "s are"} skipped: sent subjects cannot change.</p>}
+          {skipped > 0 && (
+            <p className="muted small">
+              {skipped} already sent email{skipped === 1 ? " is" : "s are"}{" "}
+              skipped: sent subjects cannot change.
+            </p>
+          )}
           {editable.length > 0 && (
             <div className="sm-preview">
               <strong className="small">Preview</strong>
               {pairs.slice(0, 4).map((p) => (
                 <div key={p.id}>
                   <s className="muted small">{p.was || "(none)"}</s>
-                  <span>{p.subject || <span className="muted">(empty: will not change)</span>}</span>
+                  <span>
+                    {p.subject || (
+                      <span className="muted">(empty: will not change)</span>
+                    )}
+                  </span>
                 </div>
               ))}
-              {pairs.length > 4 && <span className="muted small">+ {pairs.length - 4} more</span>}
+              {pairs.length > 4 && (
+                <span className="muted small">+ {pairs.length - 4} more</span>
+              )}
             </div>
           )}
         </div>
         <div className="sm-lib">
           <strong>Saved subjects</strong>
           {sorted.length === 0 ? (
-            <p className="muted small">Subjects you apply or save appear here. Click one to use it.</p>
+            <p className="muted small">
+              Subjects you apply or save appear here. Click one to use it.
+            </p>
           ) : (
             <ul>
               {sorted.map((x) => (
                 <li key={x.id}>
-                  <button className="sm-use" onClick={() => { setMode("replace"); setA(x.text); }} title="Use this subject">{x.text}</button>
-                  <button className={`icon-btn ${x.pinned ? "on" : ""}`} aria-label={x.pinned ? "Unpin" : "Pin to top"} title={x.pinned ? "Unpin" : "Pin to top"}
-                    onClick={() => save(lib.map((y) => (y.id === x.id ? { ...y, pinned: !y.pinned } : y)))}>
+                  <button
+                    className="sm-use"
+                    onClick={() => {
+                      setMode("replace");
+                      setA(x.text);
+                    }}
+                    title="Use this subject"
+                  >
+                    {x.text}
+                  </button>
+                  <button
+                    className={`icon-btn ${x.pinned ? "on" : ""}`}
+                    aria-label={x.pinned ? "Unpin" : "Pin to top"}
+                    title={x.pinned ? "Unpin" : "Pin to top"}
+                    onClick={() =>
+                      save(
+                        lib.map((y) =>
+                          y.id === x.id ? { ...y, pinned: !y.pinned } : y,
+                        ),
+                      )
+                    }
+                  >
                     <Star size={14} />
                   </button>
-                  <button className="icon-btn" aria-label="Copy" title="Copy"
-                    onClick={async () => ((await copyText(x.text)) ? toast("Copied") : toast("Could not copy", "err"))}>
+                  <button
+                    className="icon-btn"
+                    aria-label="Copy"
+                    title="Copy"
+                    onClick={async () =>
+                      (await copyText(x.text))
+                        ? toast("Copied")
+                        : toast("Could not copy", "err")
+                    }
+                  >
                     <Copy size={14} />
                   </button>
-                  <button className="icon-btn danger" aria-label="Remove" title="Remove from library" onClick={() => save(lib.filter((y) => y.id !== x.id))}>
+                  <button
+                    className="icon-btn danger"
+                    aria-label="Remove"
+                    title="Remove from library"
+                    onClick={() => save(lib.filter((y) => y.id !== x.id))}
+                  >
                     <Trash2 size={14} />
                   </button>
                 </li>

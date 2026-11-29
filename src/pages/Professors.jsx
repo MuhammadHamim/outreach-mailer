@@ -301,20 +301,6 @@ export default function Professors() {
             ranks them against your interests. Public pages only; robots.txt is respected.
           </p>
         </div>
-        {profs?.length > 0 && (
-          <div className="btn-row">
-            <button
-              className="btn"
-              onClick={() => copyEmails()}
-              title="Copy the email addresses (comma separated) of the ticked rows, or of everything shown"
-            >
-              <Copy size={16} /> Copy {sel.size ? `${sel.size} selected` : "shown"} emails
-            </button>
-            <button className="btn primary" onClick={exportXlsx} title="Export the ticked rows, or everything shown, to Excel">
-              <Download size={16} /> Export {sel.size ? `${sel.size} selected` : `${rows.length} shown`} to Excel
-            </button>
-          </div>
-        )}
       </header>
 
       <section className="card pad">
@@ -604,6 +590,23 @@ export default function Professors() {
           </Empty>
         ) : (
           <>
+            <div className="prof-tablehead">
+              <span className="muted small">
+                <b>{rows.length}</b> shown{sel.size > 0 && <> · <b>{sel.size}</b> selected</>}
+              </span>
+              <div className="btn-row">
+                <button
+                  className="btn small"
+                  onClick={() => copyEmails()}
+                  title="Copy the email addresses (comma separated) of the ticked rows, or of everything shown"
+                >
+                  <Copy size={14} /> Copy {sel.size ? `${sel.size} selected` : "shown"} emails
+                </button>
+                <button className="btn small primary" onClick={exportXlsx} title="Export the ticked rows, or everything shown, to Excel">
+                  <Download size={14} /> Export {sel.size ? `${sel.size} selected` : `all ${rows.length} shown`} to Excel
+                </button>
+              </div>
+            </div>
             <div className="prof-row thead">
               <input
                 type="checkbox"

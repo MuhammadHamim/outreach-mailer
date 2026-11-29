@@ -97,9 +97,11 @@ export function Editor({ user, init, onBack }: { user: api.User; init: Rec; onBa
             <span className="hidden lg:inline">{status}</span>
             <div className="flex flex-wrap items-center gap-1.5 lg:ml-auto">
               <ThemeBtn />
-              <button className={sec + ' !h-8 !px-2.5 !text-xs'} onClick={copyJson} title="Copy this resume as JSON"><Icon n="copy" size={14} />&nbsp;Copy JSON</button>
-              <button className={sec + ' !h-8 !px-2.5 !text-xs'} onClick={pasteJson} title="Replace this resume with the JSON in your clipboard"><Icon n="page" size={14} />&nbsp;Paste JSON</button>
-              <button className={sec + ' !h-8 !px-2.5 !text-xs'} onClick={() => setJson(true)} title="Read, edit or paste JSON in a window"><Icon n="code" size={14} />&nbsp;JSON</button>
+              <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5" role="group" aria-label="Resume JSON">
+                <button className={sec + ' !h-7 !px-2 !text-xs !border-0 !bg-transparent hover:!bg-white'} onClick={copyJson} title="Copy this resume as JSON"><Icon n="copy" size={14} />&nbsp;Copy JSON</button>
+                <button className={sec + ' !h-7 !px-2 !text-xs !border-0 !bg-transparent hover:!bg-white'} onClick={pasteJson} title="Replace this resume with the JSON in your clipboard"><Icon n="page" size={14} />&nbsp;Paste JSON</button>
+                <button className={sec + ' !h-7 !px-2 !text-xs !border-0 !bg-transparent hover:!bg-white'} onClick={() => setJson(true)} title="Read, edit or paste JSON in a window"><Icon n="code" size={14} />&nbsp;JSON</button>
+              </div>
               {window.self === window.top && <button className={sec + ' !h-8 !px-2.5 !text-xs'} disabled={busy} onClick={() => exportPdf(false)} title="Direct file download (pages as images)">PDF file</button>}
               <button className={pri + ' !h-8 !px-3 !text-xs'} disabled={busy} onClick={() => exportPdf(true)}>{busy ? 'Preparing…' : 'Download PDF'}</button>
             </div>

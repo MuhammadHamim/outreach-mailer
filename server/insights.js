@@ -20,6 +20,52 @@ export const STAGES = [
 ];
 export const STAGE_IDS = STAGES.map((s) => s.id);
 
+// ---------- board layout: custom stages, column order / widths / names, card order ----------
+const BOARD_ID = "pipelineBoard";
+const CUSTOM_RE = /^c_[a-z0-9]{4,12}$/;
+const cleanLabel = (s) => String(s || "").replace(/\s+/g, " ").trim().slice(0, 40);
+
+async function loadBoard() {
+  const b = (await db.get("settings", BOARD_ID)) || {};
+  return {
+    custom: (b.custom || []).filter((c) => CUSTOM_RE.test(c.id) && cleanLabel(c.label)).map((c) => ({ id: c.id, label: cleanLabel(c.label) })),
+    labels: b.labels || {},
+    order: b.order || [],
+    widths: b.widths || {},
+    cardOrder: b.cardOrder || {},
+  };
+}
+/** Built-in stage ids plus the ones you added yourself. */
+export async function stageIds() {
+  return [...STAGE_IDS, ...(await loadBoard()).custom.map((c) => c.id)];
+}
+function sanitizeBoard(body) {
+  const custom = [],
+    seen = new Set();
+  for (const c of Array.isArray(body?.custom) ? body.custom.slice(0, 12) : []) {
+    const label = cleanLabel(c?.label);
+    if (CUSTOM_RE.test(c?.id) && label && !seen.has(c.id)) {
+      seen.add(c.id);
+      custom.push({ id: c.id, label });
+    }
+  }
+  const valid = new Set(["shortlist", ...STAGE_IDS, ...custom.map((c) => c.id)]);
+  const labels = {};
+  for (const [k, v] of Object.entries(body?.labels || {}))
+    if (k === "shortlist" || STAGE_IDS.includes(k)) {
+      const l = cleanLabel(v);
+      if (l) labels[k] = l;
+    }
+  const order = [...new Set((Array.isArray(body?.order) ? body.order : []).filter((x) => valid.has(x)))];
+  const widths = {};
+  for (const [k, v] of Object.entries(body?.widths || {}))
+    if (valid.has(k) && Number.isFinite(+v)) widths[k] = Math.min(640, Math.max(220, Math.round(+v)));
+  const cardOrder = {};
+  for (const [k, v] of Object.entries(body?.cardOrder || {}))
+    if (valid.has(k) && Array.isArray(v)) cardOrder[k] = [...new Set(v.map(String))].slice(0, 2000);
+  return { custom, labels, order, widths, cardOrder };
+}
+
 // ---------- pre-send check ----------
 /** Lint stored emails. Also looks up earlier emails to the same address. */
 export async function lintRows(rows) {
@@ -71,8 +117,8 @@ function buildThreads(emails, replies) {
   return { kids, repliesOf };
 }
 
-function deriveStage(root, kids, replies) {
-  if (STAGE_IDS.includes(root.stage)) return root.stage;
+function deriveStage(root, kids, replies, valid) {
+  if (valid.has(root.stage)) return root.stage;
   const real = replies.filter((r) => !r.auto).sort((a, b) => b.date - a.date);
   if (real.length || root.status === "replied" || kids.some((k) => k.status === "replied"))
     return real[0]?.category === "declined" ? "declined" : "replied";
@@ -82,6 +128,8 @@ function deriveStage(root, kids, replies) {
 }
 
 async function pipeline() {
+  const board = await loadBoard();
+  const valid = new Set([...STAGE_IDS, ...board.custom.map((c) => c.id)]);
   const emails = await db.list("emails");
   const { kids, repliesOf } = buildThreads(emails, await db.list("replies"));
   const [contacts, nextDl] = await Promise.all([contactsMap(), nextDeadlines()]);
@@ -100,8 +148,8 @@ async function pipeline() {
       batchName: root.batchName || "",
       tags: root.tags || [],
       status: root.status,
-      stage: deriveStage(root, ks, rs),
-      manual: STAGE_IDS.includes(root.stage),
+      stage: deriveStage(root, ks, rs, valid),
+      manual: valid.has(root.stage),
       category: real[0]?.category || root.replyCategory || "",
       replyCount: rs.filter((r) => !r.auto).length,
       unread: (root.unread || 0) + ks.reduce((n, k) => n + (k.unread || 0), 0),
@@ -139,8 +187,19 @@ async function pipeline() {
       };
     })
     .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  const base = [{ id: "shortlist", label: "Shortlisted", virtual: true }, ...STAGES, ...board.custom.map((c) => ({ ...c, custom: true }))].map((s) => ({
+    ...s,
+    label: board.labels[s.id] || s.label,
+    width: board.widths[s.id] || null,
+  }));
+  const rank = new Map(board.order.map((id, i) => [id, i]));
+  const stages = base
+    .map((s, i) => ({ s, k: rank.has(s.id) ? rank.get(s.id) : 1000 + i }))
+    .sort((a, b) => a.k - b.k)
+    .map((x) => x.s);
   return {
-    stages: [{ id: "shortlist", label: "Shortlisted", virtual: true }, ...STAGES],
+    stages,
+    board: { cardOrder: board.cardOrder },
     categories: CATEGORIES,
     cards,
     prospects,
@@ -269,6 +328,13 @@ export function registerInsights(app, { wrap, scheduler }) {
     }),
   );
   app.get("/api/pipeline", wrap(async (req, res) => res.json(await pipeline())));
+  app.post(
+    "/api/pipeline/board",
+    wrap(async (req, res) => {
+      await db.set("settings", BOARD_ID, sanitizeBoard(req.body));
+      res.json({ ok: true });
+    }),
+  );
   app.get(
     "/api/analytics",
     wrap(async (req, res) => res.json(await analytics(scheduler.getSettings().tz))),

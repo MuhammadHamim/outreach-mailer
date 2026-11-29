@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Search, MessageCircle, CornerUpLeft, RotateCcw, ExternalLink, CalendarClock, StickyNote, PenLine, EyeOff } from "lucide-react";
+import {
+  Search, MessageCircle, CornerUpLeft, RotateCcw, ExternalLink, CalendarClock, StickyNote, PenLine, EyeOff,
+  GripVertical, ChevronLeft, ChevronRight, Pencil, Trash2, Plus, LayoutTemplate,
+} from "lucide-react";
 import { api } from "../api.js";
 import { Empty, useToast } from "../ui.jsx";
 import { CategoryChip } from "../Insights.jsx";
@@ -15,6 +18,11 @@ const ago = (ms) => {
 };
 const stop = (e) => e.stopPropagation();
 const composeUrl = (email, name) => `/emails?compose=1&to=${encodeURIComponent(email)}&name=${encodeURIComponent(name || "")}`;
+
+const MIN_W = 220,
+  MAX_W = 640;
+const clampW = (w) => Math.min(MAX_W, Math.max(MIN_W, Math.round(w)));
+const newStageId = () => `c_${(Math.random().toString(36) + "0000000").slice(2, 8)}`;
 
 // small row of "has notes / log entries / next deadline" under a card
 const Extras = ({ c }) =>
@@ -38,10 +46,19 @@ export default function Pipeline() {
   const [data, setData] = useState(null),
     [q, setQ] = useState(""),
     [over, setOver] = useState(""),
+    [overCard, setOverCard] = useState(""),
+    [overCol, setOverCol] = useState(""),
     [dragId, setDragId] = useState(""),
+    [dragCol, setDragCol] = useState(""),
+    [resizing, setResizing] = useState(false),
+    [liveW, setLiveW] = useState({}),
+    [edit, setEdit] = useState(""),
+    [adding, setAdding] = useState(false),
     [person, setPerson] = useState(null),
     [dlOpen, setDlOpen] = useState(false);
   const toast = useToast();
+  const dataRef = useRef(null);
+  dataRef.current = data;
 
   const load = (silent) =>
     api
@@ -50,9 +67,92 @@ export default function Pipeline() {
       .catch((e) => !silent && toast(e.message, "err"));
   useEffect(() => {
     load();
-    const t = setInterval(() => document.visibilityState === "visible" && !dragId && !person && !dlOpen && load(true), 10000);
+    const t = setInterval(
+      () => document.visibilityState === "visible" && !dragId && !dragCol && !resizing && !edit && !adding && !person && !dlOpen && load(true),
+      10000,
+    );
     return () => clearInterval(t);
-  }, [dragId, person, dlOpen]); // eslint-disable-line
+  }, [dragId, dragCol, resizing, edit, adding, person, dlOpen]); // eslint-disable-line
+
+  // save the board layout (stage names, order, widths, custom stages, card order) and show it at once
+  const persist = (stages, cardOrder) => {
+    const body = {
+      custom: stages.filter((s) => s.custom).map(({ id, label }) => ({ id, label })),
+      labels: Object.fromEntries(stages.filter((s) => !s.custom).map((s) => [s.id, s.label])),
+      order: stages.map((s) => s.id),
+      widths: Object.fromEntries(stages.filter((s) => s.width).map((s) => [s.id, s.width])),
+      cardOrder,
+    };
+    setData((d) => ({ ...d, stages, board: { cardOrder } }));
+    return api.post("/api/pipeline/board", body).catch((e) => {
+      // most often the server is still the old version (it has no save route yet): restart it
+      toast(`Could not save the board layout (${e.message}). Restart the server so the new version is running, then try again.`, "err");
+      load(true);
+    });
+  };
+  const stagesNow = () => dataRef.current.stages;
+  const orderNow = () => dataRef.current.board?.cardOrder || {};
+
+  const addStage = async (name) => {
+    const label = name.trim().slice(0, 40);
+    setAdding(false);
+    if (!label) return;
+    await persist([...stagesNow(), { id: newStageId(), label, custom: true, width: null }], orderNow());
+    load(true);
+  };
+  const renameStage = async (id, value) => {
+    setEdit("");
+    const label = value.trim().slice(0, 40);
+    const cur = stagesNow().find((s) => s.id === id);
+    if (!label || !cur || label === cur.label) return;
+    await persist(stagesNow().map((s) => (s.id === id ? { ...s, label } : s)), orderNow());
+  };
+  const removeStage = async (col) => {
+    if (!confirm(`Delete the “${col.label}” stage? Its cards go back to the automatic stage.`)) return;
+    const co = { ...orderNow() };
+    delete co[col.id];
+    await persist(stagesNow().filter((s) => s.id !== col.id), co);
+    load(true);
+  };
+  const resetLayout = async () => {
+    if (!confirm("Reset the board layout? Stage order, names, widths, card order and your own stages are cleared.")) return;
+    await api.post("/api/pipeline/board", {}).catch((e) => toast(e.message, "err"));
+    load(true);
+  };
+  const reorderCols = (from, to) => {
+    if (!from || from === to) return;
+    const list = [...stagesNow()];
+    const a = list.findIndex((s) => s.id === from),
+      b = list.findIndex((s) => s.id === to);
+    if (a < 0 || b < 0) return;
+    const [m] = list.splice(a, 1);
+    list.splice(b, 0, m);
+    persist(list, orderNow());
+  };
+  const nudgeCol = (id, dir) => {
+    const list = stagesNow(),
+      i = list.findIndex((s) => s.id === id);
+    if (list[i + dir]) reorderCols(id, list[i + dir].id);
+  };
+  const startResize = (e, col) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX,
+      startW = e.currentTarget.closest(".bcol").getBoundingClientRect().width;
+    setResizing(true);
+    const onMove = (ev) => setLiveW((w) => ({ ...w, [col.id]: clampW(startW + ev.clientX - startX) }));
+    const onUp = (ev) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      const w = clampW(startW + ev.clientX - startX);
+      setLiveW({});
+      setResizing(false);
+      persist(stagesNow().map((s) => (s.id === col.id ? { ...s, width: w } : s)), orderNow());
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+  const autoWidth = (col) => persist(stagesNow().map((s) => (s.id === col.id ? { ...s, width: null } : s)), orderNow());
 
   const move = async (id, stage) => {
     // show the move at once, then confirm with the server
@@ -67,6 +167,28 @@ export default function Pipeline() {
       toast(e.message, "err");
     }
     load(true);
+  };
+  // drop a card (or a shortlisted professor) into a column, before `beforeId`, or at the end
+  const dropCard = async (id, stageId, beforeId) => {
+    const d = dataRef.current;
+    const prospect = d.prospects.some((p) => p.id === id),
+      card = d.cards.find((c) => c.id === id),
+      target = cols.find((c) => c.id === stageId);
+    if (!target || (!prospect && !card) || prospect !== !!target.virtual) return;
+    if (q.trim()) {
+      if (!card || card.stage !== stageId) { if (card) move(id, stageId); }
+      else toast("Clear the search to change the order of cards", "err");
+      return;
+    }
+    const ids = (target.virtual ? target.prospects : target.cards).map((x) => x.id).filter((x) => x !== id);
+    const at = beforeId ? ids.indexOf(beforeId) : -1;
+    if (at < 0) ids.push(id);
+    else ids.splice(at, 0, id);
+    const co = { ...orderNow() };
+    for (const k of Object.keys(co)) if (k !== stageId) co[k] = co[k].filter((x) => x !== id);
+    co[stageId] = ids;
+    await persist(stagesNow(), co);
+    if (card && card.stage !== stageId) move(id, stageId);
   };
   const skip = async (p) => {
     try {
@@ -84,14 +206,23 @@ export default function Pipeline() {
     const hit = (s) => !needle || s.toLowerCase().includes(needle);
     const cards = data.cards.filter((c) => hit(`${c.to} ${c.toName} ${c.subject} ${c.batchName} ${c.tags.join(" ")}`));
     const prospects = data.prospects.filter((p) => hit(`${p.name} ${p.email} ${p.university} ${p.department} ${p.topics.join(" ")}`));
+    const saved = data.board?.cardOrder || {};
+    // cards you placed by hand keep their order; anything new comes first, newest activity on top
+    const arrange = (list, sid) => {
+      const rank = new Map((saved[sid] || []).map((id, i) => [id, i]));
+      return [...list.filter((x) => !rank.has(x.id)), ...list.filter((x) => rank.has(x.id)).sort((a, b) => rank.get(a.id) - rank.get(b.id))];
+    };
     return data.stages.map((s) => ({
       ...s,
-      prospects: s.virtual ? prospects : [],
+      prospects: s.virtual ? arrange(prospects, s.id) : [],
       cards: s.virtual
         ? []
-        : cards
-            .filter((c) => c.stage === s.id)
-            .sort((a, b) => (b.lastReplyAt || b.lastContactAt || b.createdAt) - (a.lastReplyAt || a.lastContactAt || a.createdAt)),
+        : arrange(
+            cards
+              .filter((c) => c.stage === s.id)
+              .sort((a, b) => (b.lastReplyAt || b.lastContactAt || b.createdAt) - (a.lastReplyAt || a.lastContactAt || a.createdAt)),
+            s.id,
+          ),
     }));
   }, [data, q]);
 
@@ -109,6 +240,12 @@ export default function Pipeline() {
         <div className="pipe-tools">
           <button className="btn" onClick={() => setDlOpen(true)}>
             <CalendarClock size={15} /> Deadlines{rem?.count > 0 && <span className="bcount warn">{rem.count}</span>}
+          </button>
+          <button className="btn" onClick={() => setAdding(true)} title="Add your own stage to the board">
+            <Plus size={15} /> Add stage
+          </button>
+          <button className="btn" onClick={resetLayout} title="Back to the default stages, order and widths">
+            <LayoutTemplate size={15} /> Reset layout
           </button>
           <div className="input-icon">
             <Search size={16} />
@@ -136,30 +273,99 @@ export default function Pipeline() {
           Shortlist professors on the Professors page, or import a list and send your first emails. Everyone you shortlist or contact shows up here.
         </Empty>
       ) : (
-        <div className="board" role="list">
+        <div className={`board ${resizing ? "resizing" : ""}`} role="list">
           {cols.map((col) => (
             <section
               key={col.id}
               role="listitem"
-              className={`bcol s-${col.id} ${over === col.id ? "over" : ""}`}
+              className={`bcol s-${col.id} ${col.custom ? "s-custom" : ""} ${over === col.id ? "over" : ""} ${overCol === col.id && dragCol !== col.id ? "col-over" : ""} ${dragCol === col.id ? "col-dragging" : ""}`}
+              style={liveW[col.id] || col.width ? { flex: `0 0 ${liveW[col.id] || col.width}px` } : undefined}
               onDragOver={(e) => {
-                if (col.virtual) return; // nothing can be dropped into "Shortlisted"
+                if (dragCol) {
+                  e.preventDefault();
+                  setOverCol(col.id);
+                  return;
+                }
+                if (!dragId) return;
+                const isProspect = data.prospects.some((p) => p.id === dragId);
+                if (isProspect !== !!col.virtual) return; // shortlisted people only reorder inside "Shortlisted"
                 e.preventDefault();
                 setOver(col.id);
               }}
-              onDragLeave={() => setOver((o) => (o === col.id ? "" : o))}
+              onDragLeave={() => {
+                setOver((o) => (o === col.id ? "" : o));
+                setOverCol((o) => (o === col.id ? "" : o));
+              }}
               onDrop={(e) => {
                 e.preventDefault();
                 setOver("");
+                setOverCol("");
+                setOverCard("");
+                if (dragCol) {
+                  reorderCols(dragCol, col.id);
+                  setDragCol("");
+                  return;
+                }
                 const id = e.dataTransfer.getData("text/plain") || dragId;
-                const card = data.cards.find((c) => c.id === id);
-                if (card && !col.virtual && card.stage !== col.id) move(id, col.id);
+                if (id) dropCard(id, col.id, null);
                 setDragId("");
               }}
             >
               <div className="bcol-head">
-                <b>{col.label}</b>
+                <span
+                  className="bcol-grip"
+                  draggable
+                  title="Drag to move this column"
+                  aria-label={`Move ${col.label} column`}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData("application/x-col", col.id);
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setDragImage(e.currentTarget.closest(".bcol"), 24, 18);
+                    setDragCol(col.id);
+                  }}
+                  onDragEnd={() => {
+                    setDragCol("");
+                    setOverCol("");
+                  }}
+                >
+                  <GripVertical size={15} />
+                </span>
+                {edit === col.id ? (
+                  <input
+                    className="bcol-rename"
+                    autoFocus
+                    defaultValue={col.label}
+                    maxLength={40}
+                    aria-label="Stage name"
+                    onFocus={(e) => e.target.select()}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") renameStage(col.id, e.target.value);
+                      if (e.key === "Escape") setEdit("");
+                    }}
+                    onBlur={(e) => renameStage(col.id, e.target.value)}
+                  />
+                ) : (
+                  <b className="bcol-title" title="Double-click to rename" onDoubleClick={() => setEdit(col.id)}>
+                    {col.label}
+                  </b>
+                )}
                 <span className="bcount">{col.virtual ? col.prospects.length : col.cards.length}</span>
+                <span className="bcol-tools">
+                  <button className="icon-btn" onClick={() => nudgeCol(col.id, -1)} title="Move left" aria-label="Move column left">
+                    <ChevronLeft size={14} />
+                  </button>
+                  <button className="icon-btn" onClick={() => nudgeCol(col.id, 1)} title="Move right" aria-label="Move column right">
+                    <ChevronRight size={14} />
+                  </button>
+                  <button className="icon-btn" onClick={() => setEdit(col.id)} title="Rename" aria-label="Rename stage">
+                    <Pencil size={13} />
+                  </button>
+                  {col.custom && (
+                    <button className="icon-btn danger" onClick={() => removeStage(col)} title="Delete this stage" aria-label="Delete stage">
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </span>
               </div>
               <div className="bcol-body">
                 {col.virtual && col.prospects.length === 0 && (
@@ -170,7 +376,37 @@ export default function Pipeline() {
                 {!col.virtual && col.cards.length === 0 && <div className="bempty muted small">Empty</div>}
 
                 {col.prospects.map((p) => (
-                  <article key={p.id} className="bcard prospect" onClick={() => p.email && setPerson({ address: p.email, name: p.name, sub: [p.department, p.university].filter(Boolean).join(", ") })}>
+                  <article
+                    key={p.id}
+                    className={`bcard prospect ${dragId === p.id ? "dragging" : ""} ${overCard === p.id && dragId !== p.id ? "card-over" : ""}`}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData("text/plain", p.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      setDragId(p.id);
+                    }}
+                    onDragEnd={() => {
+                      setDragId("");
+                      setOver("");
+                      setOverCard("");
+                    }}
+                    onDragOver={(e) => {
+                      if (!dragId || dragCol || !data.prospects.some((x) => x.id === dragId)) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setOver(col.id);
+                      setOverCard(p.id);
+                    }}
+                    onDrop={(e) => {
+                      if (!dragId || dragCol) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      dropCard(dragId, col.id, p.id);
+                      setDragId("");
+                      setOver("");
+                      setOverCard("");
+                    }}
+                    onClick={() => p.email && setPerson({ address: p.email, name: p.name, sub: [p.department, p.university].filter(Boolean).join(", ") })}>
                     <div className="bcard-top">
                       <strong title={p.email}>{p.name || p.email || "(unknown)"}</strong>
                     </div>
@@ -214,8 +450,24 @@ export default function Pipeline() {
                 {col.cards.map((c) => (
                   <article
                     key={c.id}
-                    className={`bcard ${c.unread ? "unread" : ""} ${dragId === c.id ? "dragging" : ""}`}
+                    className={`bcard ${c.unread ? "unread" : ""} ${dragId === c.id ? "dragging" : ""} ${overCard === c.id && dragId !== c.id ? "card-over" : ""}`}
                     draggable
+                    onDragOver={(e) => {
+                      if (!dragId || dragCol || data.prospects.some((x) => x.id === dragId)) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setOver(col.id);
+                      setOverCard(c.id);
+                    }}
+                    onDrop={(e) => {
+                      if (!dragId || dragCol) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      dropCard(dragId, col.id, c.id);
+                      setDragId("");
+                      setOver("");
+                      setOverCard("");
+                    }}
                     onClick={() => setPerson({ address: c.to, name: c.toName, sub: c.subject })}
                     onDragStart={(e) => {
                       e.dataTransfer.setData("text/plain", c.id);
@@ -225,6 +477,7 @@ export default function Pipeline() {
                     onDragEnd={() => {
                       setDragId("");
                       setOver("");
+                      setOverCard("");
                     }}
                   >
                     <div className="bcard-top">
@@ -275,8 +528,36 @@ export default function Pipeline() {
                   </article>
                 ))}
               </div>
+              <span
+                className="bcol-resize"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label={`Resize ${col.label} column`}
+                title="Drag to resize, double-click for automatic width"
+                onPointerDown={(e) => startResize(e, col)}
+                onDoubleClick={() => autoWidth(col)}
+              />
             </section>
           ))}
+          <div className="bcol-add">
+            {adding ? (
+              <input
+                autoFocus
+                maxLength={40}
+                placeholder="Stage name, then Enter"
+                aria-label="New stage name"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") addStage(e.target.value);
+                  if (e.key === "Escape") setAdding(false);
+                }}
+                onBlur={(e) => addStage(e.target.value)}
+              />
+            ) : (
+              <button className="btn" onClick={() => setAdding(true)}>
+                <Plus size={15} /> Add stage
+              </button>
+            )}
+          </div>
         </div>
       )}
 

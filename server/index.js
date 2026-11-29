@@ -34,7 +34,7 @@ import {
   registerInsights,
   lintRows,
   blockMessage,
-  STAGE_IDS,
+  stageIds,
 } from "./insights.js";
 import { startAutoFollowUps, DEFAULT_FOLLOWUP_TEXT } from "./autofollow.js";
 import { registerTracker, upcomingReminders } from "./tracker.js";
@@ -173,8 +173,7 @@ app.get(
       accountReady: !!(acc.email && acc.hasCode),
       unreadReplies: emails.reduce((n, e) => n + (e.unread || 0), 0),
       hotUnread: emails.filter(
-        (e) =>
-          e.unread && ["positive", "needs_info"].includes(e.replyCategory),
+        (e) => e.unread && ["positive", "needs_info"].includes(e.replyCategory),
       ).length,
       reminders: await upcomingReminders(6),
       autoDrafts: emails.filter(
@@ -331,7 +330,9 @@ app.get(
     if (!PREVIEWABLE.test(meta.mime || ""))
       return res
         .status(415)
-        .json({ error: "This file type cannot be previewed. Download it instead." });
+        .json({
+          error: "This file type cannot be previewed. Download it instead.",
+        });
     res
       .set("Content-Type", meta.mime)
       .set(
@@ -501,7 +502,9 @@ app.get(
   "/api/images/:key",
   wrap(async (req, res) => {
     const key = String(req.params.key || "");
-    const img = /^sig-[a-f0-9]{16}$/.test(key) ? await db.get("images", key) : null;
+    const img = /^sig-[a-f0-9]{16}$/.test(key)
+      ? await db.get("images", key)
+      : null;
     if (!img) return res.status(404).end();
     res.set({
       "Content-Type": img.mime || "image/png",
@@ -623,8 +626,10 @@ const htmlToPlain = (h) =>
 // reference instead of a 10-50 KB base64 blob. mailer.js turns the cid: references back into
 // real inline attachments when the email is sent, so Gmail/Outlook/QQ/163 show the icons.
 const replaceAsync = async (str, re, fn) => {
-  const parts = [], jobs = [];
-  let last = 0, m;
+  const parts = [],
+    jobs = [];
+  let last = 0,
+    m;
   re.lastIndex = 0;
   while ((m = re.exec(str))) {
     jobs.push(fn(...m));
@@ -635,7 +640,8 @@ const replaceAsync = async (str, re, fn) => {
   const done = await Promise.all(jobs);
   return parts.reduce((out, p, i) => out + p + (done[i] ?? ""), "");
 };
-const IMG_DATA = /src=(["'])data:(image\/(?:png|jpe?g|gif|webp));base64,([A-Za-z0-9+/=]+)\1/gi;
+const IMG_DATA =
+  /src=(["'])data:(image\/(?:png|jpe?g|gif|webp));base64,([A-Za-z0-9+/=]+)\1/gi;
 const LOCAL_DOC = /src=(["'])\/api\/documents\/([^"'/]+)\/download\1/gi;
 const prepareHtml = async (raw) => {
   let h = String(raw || "");
@@ -650,7 +656,8 @@ const prepareHtml = async (raw) => {
   h = await replaceAsync(h, IMG_DATA, async (all, q, mime, data) => {
     if (data.length > 3_000_000) return all;
     const key = `sig-${createHash("sha1").update(data).digest("hex").slice(0, 16)}`;
-    if (!(await db.get("images", key))) await db.set("images", key, { mime, data });
+    if (!(await db.get("images", key)))
+      await db.set("images", key, { mime, data });
     return `src=${q}cid:${key}${q}`;
   });
   return cleanHtml(h);
@@ -838,13 +845,17 @@ app.patch(
     Object.assign(patch, isLocked(e) ? {} : pick(req.body));
     // only a real text change replaces the rich version; saving an untouched email keeps its formatting
     if (patch.body !== undefined && patch.body !== e.body)
-      patch.html = e.sigHtml ? await buildFollowHtml(patch.body, e.sigHtml) : "";
+      patch.html = e.sigHtml
+        ? await buildFollowHtml(patch.body, e.sigHtml)
+        : "";
     if (patch.to && !/^\S+@\S+\.\S+$/.test(patch.to))
       throw new Error("Invalid email address");
     if ("tags" in req.body) patch.tags = normTags(req.body.tags);
     if ("noFollowUp" in req.body) patch.noFollowUp = !!req.body.noFollowUp;
     if ("stage" in req.body) {
-      patch.stage = STAGE_IDS.includes(req.body.stage) ? req.body.stage : null;
+      patch.stage = (await stageIds()).includes(req.body.stage)
+        ? req.body.stage
+        : null;
       // once a call is booked or the answer is final, stop chasing this person
       if (["meeting", "offer", "declined"].includes(patch.stage))
         patch.noFollowUp = true;
@@ -1322,7 +1333,8 @@ app.get(
 app.post(
   "/api/scrape/verify/:action",
   wrap(async (req, res) => {
-    if (!["continue", "cancel"].includes(req.params.action)) return res.status(400).json({ error: "Unknown action" });
+    if (!["continue", "cancel"].includes(req.params.action))
+      return res.status(400).json({ error: "Unknown action" });
     res.json({ ok: verifyAction(req.params.action) });
   }),
 );

@@ -15,7 +15,13 @@ const fmtSize = (n) =>
     ? `${(n / 1e6).toFixed(1)} MB`
     : `${Math.max(1, Math.round(n / 1e3))} KB`; // NEW
 
-export default function ComposeModal({ docs = [], onClose, onDone, initialTo = "", initialName = "" }) {
+export default function ComposeModal({
+  docs = [],
+  onClose,
+  onDone,
+  initialTo = "",
+  initialName = "",
+}) {
   const [to, setTo] = useState(initialTo),
     [toName, setToName] = useState(initialName),
     [subject, setSubject] = useState("");
@@ -90,10 +96,18 @@ export default function ComposeModal({ docs = [], onClose, onDone, initialTo = "
       () =>
         api
           .post("/api/lint", {
-            email: { to, toName, subject, body: bodyText, attachments: [...attach] },
+            email: {
+              to,
+              toName,
+              subject,
+              body: bodyText,
+              attachments: [...attach],
+            },
           })
           // "already emailed" is shown by the banner above, no need to repeat it
-          .then((r) => setLint(r.issues.filter((i) => i.code !== "already-contacted")))
+          .then((r) =>
+            setLint(r.issues.filter((i) => i.code !== "already-contacted")),
+          )
           .catch(() => {}),
       600,
     );

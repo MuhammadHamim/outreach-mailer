@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Clock, CheckCircle2, AlertTriangle, FileText, PauseCircle, PlayCircle, ArrowRight, MessageCircle, BellRing, GraduationCap, Check, CornerUpLeft, Sparkles } from 'lucide-react';
+import { Clock, CheckCircle2, AlertTriangle, FileText, PauseCircle, PlayCircle, ArrowRight, MessageCircle, BellRing, GraduationCap, Check, CornerUpLeft, Sparkles, CalendarClock } from 'lucide-react';
 import { api } from '../api.js';
 import { useEffect, useState } from 'react';
 import { useLoad, fmtTime, useToast } from '../ui.jsx';
@@ -53,14 +53,23 @@ export default function Dashboard() {
           <div key={label} className={`stat ${tone}`}><span className="stat-ic"><Icon size={18} /></span><div><div className="stat-n">{n}</div><div className="stat-l">{label}</div></div></div>
         ))}
       </section>
-      {(d.unreadReplies > 0 || d.followUpDue > 0 || c.missed > 0 || d.autoDrafts > 0) && (
+      {(d.unreadReplies > 0 || d.followUpDue > 0 || c.missed > 0 || d.autoDrafts > 0 || d.reminders?.count > 0) && (
         <div className="alert-row">
           {d.unreadReplies > 0 && <Link to="/emails" className="alert green"><MessageCircle size={16} /> <b>{d.unreadReplies}</b> unread repl{d.unreadReplies > 1 ? 'ies' : 'y'}</Link>}
+          {d.reminders?.count > 0 && <Link to="/pipeline" className="alert amber"><CalendarClock size={16} /> <b>{d.reminders.count}</b> reminder{d.reminders.count > 1 ? 's' : ''} need attention</Link>}
           {d.hotUnread > 0 && <Link to="/pipeline" className="alert green"><Sparkles size={16} /> <b>{d.hotUnread}</b> look{d.hotUnread > 1 ? '' : 's'} interested</Link>}
           {d.autoDrafts > 0 && <Link to="/emails" className="alert amber"><CornerUpLeft size={16} /> <b>{d.autoDrafts}</b> auto follow-up draft{d.autoDrafts > 1 ? 's' : ''} to review</Link>}
           {d.followUpDue > 0 && <Link to="/emails" className="alert amber"><BellRing size={16} /> <b>{d.followUpDue}</b> need a follow-up</Link>}
           {c.missed > 0 && <Link to="/emails" className="alert red"><AlertTriangle size={16} /> <b>{c.missed}</b> missed their time</Link>}
         </div>
+      )}
+      {d.reminders?.count > 0 && (
+        <section className="card" style={{ marginBottom: 18 }}>
+          <div className="card-head"><h3>Deadlines &amp; reminders</h3><Link to="/pipeline" className="link">Pipeline <ArrowRight size={14} /></Link></div>
+          <ul className="rem-list">{d.reminders.items.map((r) => (
+            <li key={r.id}><div><b>{r.title}</b>{r.name && <span className="muted small"> · {r.name}</span>}</div><span className={`dl-chip ${r.state}`}>{r.label}</span></li>
+          ))}</ul>
+        </section>
       )}
       <div className="grid2">
         <section className="card">

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { FolderOpen, HardDriveDownload, History } from 'lucide-react';
+import { FolderOpen, HardDrive, HardDriveDownload, History, Info, Mail, Palette, Send, Paperclip } from 'lucide-react';
 import { api } from '../api.js';
 import { Field, Toggle, useLoad, useToast } from '../ui.jsx';
 import Credit from '../Credit.jsx';
 import EmailAccount from './EmailAccount.jsx';
 import { ThemeSwitch } from '../theme.jsx';
+import { adaptSignature } from '../signatureTemplates';
 
 function StoragePanel() {
   const [i, setI] = useState(null), toast = useToast(), d = window.desktop;
@@ -41,23 +42,39 @@ const ZONES = ['Asia/Shanghai', 'Asia/Dhaka', 'Asia/Tokyo', 'Asia/Singapore', 'E
 
 export default function Settings() {
   const [s, reload] = useLoad(() => api.get('/api/settings'));
-  const [form, setForm] = useState(null);
+  const [form, setForm] = useState(null), [tab, setTab] = useState('account');
   const toast = useToast();
+  const [sigs, setSigs] = useState([]), [docs, setDocs] = useState([]);
   useEffect(() => { if (s) setForm(s); }, [s]);
+  useEffect(() => { api.get('/api/signatures').then(setSigs).catch(() => {}); api.get('/api/documents').then(setDocs).catch(() => {}); }, []);
   if (!form) return <div className="page"><div className="spinner" /></div>;
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
-  const save = async () => { try { await api.put('/api/settings', form); toast('Settings saved'); reload(); } catch (e) { toast(e.message, 'err'); } };
+  const saveAll = async () => {
+    const sigId = form.autoFollowUpSignatureId ?? (sigs.length ? (sigs.find((x) => x.isDefault)?.id ?? '') : null);
+    await api.put('/api/settings', { ...form, autoFollowUpSignatureId: sigId });
+    const sig = sigs.find((x) => x.id === sigId);
+    if (sig) await api.put('/api/auto-followups/signature', { id: sig.id, html: adaptSignature(sig).html });
+  };
+  const save = async () => { try { await saveAll(); toast('Settings saved'); reload(); } catch (e) { toast(e.message, 'err'); } };
   const runNow = async () => {
     try {
-      await api.put('/api/settings', form);
+      await saveAll();
       const r = await api.post('/api/auto-followups/run');
       toast(r.created ? `${r.created} follow-up${r.created > 1 ? 's' : ''} ${r.mode === 'scheduled' ? 'scheduled' : 'created as drafts'}` : 'Nobody needs a follow-up right now');
     } catch (e) { toast(e.message, 'err'); }
   };
+  const TABS = [['account', 'Email account', Mail], ['sending', 'Sending', Send], ['appearance', 'Appearance', Palette], ...(window.desktop ? [['storage', 'Storage & backup', HardDrive]] : []), ['about', 'About', Info]];
+  // preferences layout: section list on the left, the chosen section on the right (all stay mounted so unsaved input survives switching)
   return (
-    <div className="page narrow">
+    <div className="page">
       <header className="page-head"><div><h1>Settings</h1><p className="muted">Connect your mailbox, then tune how emails are sent.</p></div></header>
-      <EmailAccount />
+      <div className="settings">
+        <nav className="settings-nav" aria-label="Settings sections">
+          {TABS.map(([k, l, Icon]) => <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}><Icon size={16} />{l}</button>)}
+        </nav>
+        <div className="settings-pane">
+      <div hidden={tab !== 'account'}><EmailAccount /></div>
+      <div hidden={tab !== 'sending'}>
       <section className="card pad">
         <h3>Sending</h3>
         <Toggle checked={form.paused} onChange={(v) => set('paused', v)} label="Pause all sending" />
@@ -80,7 +97,28 @@ export default function Settings() {
           <div className="auto-box">
             <Field label="Maximum follow-ups per person" hint="Each one waits the same number of days after the previous email."><select value={form.autoFollowUpMax ?? 2} onChange={(e) => set('autoFollowUpMax', e.target.value)}>{[1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}</select></Field>
             <Toggle checked={!!form.autoFollowUpSend} onChange={(v) => set('autoFollowUpSend', v)} label="Also send them automatically on weekday mornings (otherwise they wait as drafts for you to review)" />
-            <Field label="Message" hint={<>Use <code>{'{{name}}'}</code> for the professor's name. Your default signature is added, and your original email is quoted below.</>}>
+            <Field label="Signature">
+              <select value={form.autoFollowUpSignatureId ?? sigs.find((x) => x.isDefault)?.id ?? ''} onChange={(e) => set('autoFollowUpSignatureId', e.target.value)}>
+                <option value="">No signature</option>
+                {sigs.map((x) => <option key={x.id} value={x.id}>{x.name}{x.isDefault ? ' (default)' : ''}</option>)}
+              </select>
+            </Field>
+            <Field label="Attach to every automatic follow-up" hint="Optional. Leave empty if your first email already carried your CV.">
+              {docs.length ? (
+                <div className="chips">
+                  {docs.map((d) => {
+                    const on = (form.autoFollowUpAttachments || []).includes(d.id);
+                    return (
+                      <label key={d.id} className={`chip ${on ? 'on' : ''}`}>
+                        <input type="checkbox" hidden checked={on} onChange={() => set('autoFollowUpAttachments', on ? form.autoFollowUpAttachments.filter((x) => x !== d.id) : [...(form.autoFollowUpAttachments || []), d.id])} />
+                        <Paperclip size={13} /> {d.name}
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : <p className="muted small">No documents yet. Add some on the Documents page.</p>}
+            </Field>
+            <Field label="Message" hint={<>Use <code>{'{{name}}'}</code> for the professor's name. The signature chosen above is added, and your original email is quoted below.</>}>
               <textarea value={form.autoFollowUpText || form.autoFollowUpDefaultText || ''} onChange={(e) => set('autoFollowUpText', e.target.value)} />
             </Field>
           </div>
@@ -90,9 +128,12 @@ export default function Settings() {
           <button className="btn" onClick={runNow} title="Save and look for people who need a follow-up right now">Check now</button>
         </div>
       </section>
-      <section className="card pad"><h3>Appearance</h3><p className="muted">Dark is the default. The resume editor follows the same choice.</p><ThemeSwitch labels /></section>
-      {window.desktop && <StoragePanel />}
-      <section className="card pad about"><h3>About</h3><p className="muted">Outreach Mailer + Resume maker, a free desktop tool for sending outreach emails and building resumes.</p><Credit compact /></section>
+      </div>
+      <section className="card pad" hidden={tab !== 'appearance'}><h3>Appearance</h3><p className="muted">Dark is the default. The resume editor follows the same choice.</p><ThemeSwitch labels /></section>
+      {window.desktop && <div hidden={tab !== 'storage'}><StoragePanel /></div>}
+      <section className="card pad about" hidden={tab !== 'about'}><h3>About</h3><p className="muted">Outreach Mailer + Resume maker, a free desktop tool for sending outreach emails and building resumes.</p><Credit compact /></section>
+        </div>
+      </div>
     </div>
   );
 }

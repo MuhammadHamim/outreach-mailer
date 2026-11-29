@@ -23,6 +23,8 @@ let settings = {
   autoFollowUpMax: 2, // at most this many per person
   autoFollowUpSend: false, // false = only drafts to review, true = schedule them too
   autoFollowUpText: "", // empty = built-in default text
+  autoFollowUpSignatureId: null, // null = not chosen yet (uses the default signature), "" = no signature
+  autoFollowUpAttachments: [], // document ids attached to every automatic follow-up
 };
 
 export const getSettings = () => settings;
@@ -56,6 +58,19 @@ export async function saveSettings(patch) {
       1,
       Math.min(3, parseInt(patch.autoFollowUpMax) || 2),
     );
+  if ("autoFollowUpSignatureId" in patch)
+    clean.autoFollowUpSignatureId =
+      patch.autoFollowUpSignatureId === null
+        ? null
+        : String(patch.autoFollowUpSignatureId || "").slice(0, 100);
+  if ("autoFollowUpAttachments" in patch)
+    clean.autoFollowUpAttachments = (
+      Array.isArray(patch.autoFollowUpAttachments)
+        ? patch.autoFollowUpAttachments
+        : []
+    )
+      .map(String)
+      .slice(0, 5);
   if ("autoFollowUpText" in patch)
     clean.autoFollowUpText = String(patch.autoFollowUpText || "").slice(0, 4000);
   settings = { ...settings, ...clean };

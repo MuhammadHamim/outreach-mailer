@@ -15,9 +15,9 @@ const fmtSize = (n) =>
     ? `${(n / 1e6).toFixed(1)} MB`
     : `${Math.max(1, Math.round(n / 1e3))} KB`; // NEW
 
-export default function ComposeModal({ docs = [], onClose, onDone }) {
-  const [to, setTo] = useState(""),
-    [toName, setToName] = useState(""),
+export default function ComposeModal({ docs = [], onClose, onDone, initialTo = "", initialName = "" }) {
+  const [to, setTo] = useState(initialTo),
+    [toName, setToName] = useState(initialName),
     [subject, setSubject] = useState("");
   const [bodyHtml, setBodyHtml] = useState(""),
     [bodyText, setBodyText] = useState(""); // CHANGED: replaces `body`

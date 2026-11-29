@@ -37,6 +37,7 @@ import {
   STAGE_IDS,
 } from "./insights.js";
 import { startAutoFollowUps, DEFAULT_FOLLOWUP_TEXT } from "./autofollow.js";
+import { registerTracker, upcomingReminders } from "./tracker.js";
 import { classifyReply } from "./classify.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -174,6 +175,7 @@ app.get(
         (e) =>
           e.unread && ["positive", "needs_info"].includes(e.replyCategory),
       ).length,
+      reminders: await upcomingReminders(6),
       autoDrafts: emails.filter(
         (e) => e.auto && e.kind === "followup" && e.status === "draft",
       ).length,
@@ -1311,6 +1313,7 @@ app.post(
 
 // ---------- pre-send check, pipeline board, analytics ----------
 registerInsights(app, { wrap, scheduler });
+registerTracker(app, { wrap, scheduler });
 
 // ---------- static site ----------
 const dist = path.join(__dirname, "..", "dist");
@@ -1335,6 +1338,18 @@ const autoFollow = startAutoFollowUps({
 app.post(
   "/api/auto-followups/run",
   wrap(async (req, res) => res.json(await autoFollow.run({ force: true }))),
+);
+app.put(
+  "/api/auto-followups/signature",
+  wrap(async (req, res) => {
+    const html = cleanHtml(req.body?.html);
+    // too big for one database document: leave it empty, the saved signature is used instead
+    await db.set("settings", "autoFollowUpSig", {
+      id: String(req.body?.id || ""),
+      html: html.length < 900_000 ? html : "",
+    });
+    res.json({ ok: true });
+  }),
 );
 inbox.backfillCategories().catch(() => {});
 const host = PASSWORD ? "0.0.0.0" : "127.0.0.1"; // no password => only this computer can open it

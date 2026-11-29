@@ -35,6 +35,9 @@ import SignaturePicker from "../SignaturePicker.jsx";
 import { LintSummary } from "../Lint.jsx";
 import { CategoryChip } from "../Insights.jsx";
 
+// forget ?compose=... once the window is closed, so a reload does not open it again
+const clearQuery = () => window.history.replaceState(null, "", window.location.pathname);
+
 const STATUSES = [
   "draft",
   "scheduled",
@@ -104,7 +107,11 @@ export default function Emails() {
     [tag, setTag] = useState(""),
     [quick, setQuick] = useState("");
   const [sel, setSel] = useState(new Set()),
-    [modal, setModal] = useState(null),
+    [modal, setModal] = useState(() => {
+      // the Pipeline board links here with ?compose=1&to=<email>&name=<name>
+      const p = new URLSearchParams(window.location.search);
+      return p.get("compose") ? { type: "compose", to: p.get("to") || "", name: p.get("name") || "" } : null;
+    }),
     [inbox, setInbox] = useState({}),
     [syncing, setSyncing] = useState(false),
     [active, setActive] = useState(() =>
@@ -674,10 +681,16 @@ export default function Emails() {
       {modal?.type === "compose" && (
         <ComposeModal
           docs={docs}
-          onClose={() => setModal(null)}
+          initialTo={modal.to}
+          initialName={modal.name}
+          onClose={() => {
+            setModal(null);
+            clearQuery();
+          }}
           onDone={(m) => {
             toast(m);
             setModal(null);
+            clearQuery();
             load(true);
           }}
         />

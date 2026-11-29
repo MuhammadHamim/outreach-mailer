@@ -65,9 +65,13 @@ export default function Signatures() {
         {!list ? (
           <div className="spinner" />
         ) : list.length === 0 && !ed ? (
-          <div className="card" style={{ padding: 24, textAlign: "center" }}>
-            <PenTool size={28} />
+          <div className="card sig-empty">
+            <PenTool size={32} />
             <h3>No signatures yet</h3>
+            <p className="muted">Create one and pick it when importing a batch or composing an email.</p>
+            <button className="btn primary" onClick={() => setEd({})}>
+              <Plus size={16} /> New signature
+            </button>
           </div>
         ) : (
           list.map((s) => {

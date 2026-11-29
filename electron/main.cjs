@@ -196,12 +196,20 @@ async function quit() {
 }
 
 // keep the computer awake while something is scheduled; refresh the tray text
+const reminded = new Set(); // one desktop notification per reminder per day
 async function poll() {
   try {
     const d = await (await fetch(`${base()}/api/overview`)).json();
     scheduled = d.counts?.scheduled || 0;
     if (unread !== null && d.unreadReplies > unread) new Notification({ title: 'New reply', icon: icon('icon.png'), body: `${d.unreadReplies - unread} new repl${d.unreadReplies - unread > 1 ? 'ies' : 'y'} to your emails` }).show();
     unread = d.unreadReplies || 0;
+    const fresh = (d.reminders?.items || []).filter((r) => {
+      const k = `${r.id}:${new Date().toDateString()}`;
+      if (reminded.has(k)) return false;
+      reminded.add(k);
+      return true;
+    });
+    if (fresh.length) new Notification({ title: fresh.length > 1 ? `${fresh.length} reminders` : fresh[0].state === 'overdue' ? 'Overdue' : 'Reminder', icon: icon('icon.png'), body: fresh.slice(0, 3).map((r) => `${r.title}${r.name ? ' · ' + r.name : ''} (${r.label})`).join('\n') }).show();
     if (scheduled && blocker === null) blocker = powerSaveBlocker.start('prevent-app-suspension');
     if (!scheduled && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
     refreshTray(); autoBackup();

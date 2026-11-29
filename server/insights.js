@@ -3,6 +3,7 @@ import { DateTime } from "luxon";
 import * as db from "./db.js";
 import { lintEmail, summarize } from "./lint.js";
 import { CATEGORIES, classifyReply } from "./classify.js";
+import { contactsMap, nextDeadlines, upcomingReminders } from "./tracker.js";
 
 const norm = (s) => String(s || "").trim().toLowerCase();
 const isRoot = (e) => !e.parentId && e.kind !== "reply" && e.kind !== "followup";
@@ -83,10 +84,13 @@ function deriveStage(root, kids, replies) {
 async function pipeline() {
   const emails = await db.list("emails");
   const { kids, repliesOf } = buildThreads(emails, await db.list("replies"));
-  const cards = emails.filter(isRoot).map((root) => {
+  const [contacts, nextDl] = await Promise.all([contactsMap(), nextDeadlines()]);
+  const roots = emails.filter(isRoot);
+  const cards = roots.map((root) => {
     const ks = kids.get(root.id) || [],
       rs = repliesOf.get(root.id) || [],
-      real = rs.filter((r) => !r.auto).sort((a, b) => b.date - a.date);
+      real = rs.filter((r) => !r.auto).sort((a, b) => b.date - a.date),
+      person = contacts.get(norm(root.to));
     const outgoing = [root, ...ks].filter((m) => m.sentAt);
     return {
       id: root.id,
@@ -106,10 +110,42 @@ async function pipeline() {
       lastContactAt: outgoing.length ? Math.max(...outgoing.map((m) => m.sentAt)) : null,
       lastReplyAt: real[0]?.date || null,
       snippet: real[0] ? String(real[0].text || "").replace(/\s+/g, " ").slice(0, 140) : "",
+      hasNotes: !!person?.notes?.trim(),
+      logCount: (person?.log || []).length,
+      nextDeadline: nextDl.get(norm(root.to)) || null,
       createdAt: root.createdAt || 0,
     };
   });
-  return { stages: STAGES, categories: CATEGORIES, cards };
+  // shortlisted professors nobody has written to yet
+  const emailed = new Set(roots.map((r) => norm(r.to)));
+  const prospects = (await db.list("professors"))
+    .filter((p) => p.status === "shortlist" && !emailed.has(norm(p.email)) && !(p.otherEmails || []).some((e) => emailed.has(norm(e))))
+    .map((p) => {
+      const key = norm(p.email),
+        person = contacts.get(key);
+      return {
+        id: p.id,
+        name: p.name || "",
+        email: p.email || "",
+        university: p.university || "",
+        department: p.department || "",
+        title: p.title || "",
+        topics: (p.topics || []).slice(0, 4),
+        research: String(p.research || "").slice(0, 160),
+        recruiting: p.recruiting || "",
+        hasNotes: !!(person?.notes?.trim() || p.notes),
+        logCount: (person?.log || []).length,
+        nextDeadline: nextDl.get(key) || null,
+      };
+    })
+    .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  return {
+    stages: [{ id: "shortlist", label: "Shortlisted", virtual: true }, ...STAGES],
+    categories: CATEGORIES,
+    cards,
+    prospects,
+    reminders: await upcomingReminders(8),
+  };
 }
 
 // ---------- analytics ----------

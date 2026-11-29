@@ -53,8 +53,20 @@ export function startAutoFollowUps({ scheduler, getAccount, prepareHtml, buildFo
         .slice(0, PER_RUN);
       if (!due.length) return { created: 0 };
 
-      const sig = (await db.list("signatures")).find((x) => x.isDefault);
-      const sigSafe = sig?.html ? await prepareHtml(sig.html) : "";
+      // signature: the one chosen in Settings ("" = none). Not chosen yet = the default signature, as before.
+      // The Settings page stores a freshly built copy (same look as in the compose window); the saved HTML is the fallback.
+      const sid = s.autoFollowUpSignatureId;
+      let sigHtml = "";
+      if (sid === null || sid === undefined)
+        sigHtml = (await db.list("signatures")).find((x) => x.isDefault)?.html || "";
+      else if (sid) {
+        const copy = await db.get("settings", "autoFollowUpSig");
+        sigHtml = (copy?.id === sid && copy.html) || (await db.get("signatures", sid))?.html || "";
+      }
+      const sigSafe = sigHtml ? await prepareHtml(sigHtml) : "";
+      // attachments: only documents that still exist
+      const have = new Set((await db.list("documents")).map((d) => d.id));
+      const attachments = (s.autoFollowUpAttachments || []).filter((id) => have.has(id));
       const me = getAccount().name || "me";
       const template = s.autoFollowUpText || DEFAULT_FOLLOWUP_TEXT;
       let created = 0;
@@ -83,7 +95,7 @@ export function startAutoFollowUps({ scheduler, getAccount, prepareHtml, buildFo
           body: text,
           html: await buildFollowHtml(text, sigSafe),
           sigHtml: sigSafe,
-          attachments: [],
+          attachments,
           status: send ? "scheduled" : "draft",
           kind: "followup",
           auto: true,

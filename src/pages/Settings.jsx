@@ -6,6 +6,7 @@ import Credit from '../Credit.jsx';
 import EmailAccount from './EmailAccount.jsx';
 import { ThemeSwitch } from '../theme.jsx';
 import { adaptSignature } from '../signatureTemplates';
+import QuickRepliesSettings from '../QuickRepliesSettings.jsx';
 
 function StoragePanel() {
   const [i, setI] = useState(null), toast = useToast(), d = window.desktop;
@@ -128,6 +129,7 @@ export default function Settings() {
           <button className="btn" onClick={runNow} title="Save and look for people who need a follow-up right now">Check now</button>
         </div>
       </section>
+      <QuickRepliesSettings />
       </div>
       <section className="card pad" hidden={tab !== 'appearance'}><h3>Appearance</h3><p className="muted">Dark is the default. The resume editor follows the same choice.</p><ThemeSwitch labels /></section>
       {window.desktop && <div hidden={tab !== 'storage'}><StoragePanel /></div>}

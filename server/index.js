@@ -38,6 +38,7 @@ import {
 } from "./insights.js";
 import { startAutoFollowUps, DEFAULT_FOLLOWUP_TEXT } from "./autofollow.js";
 import { registerTracker, upcomingReminders } from "./tracker.js";
+import { registerQuickReplies } from "./quickreply.js";
 import { classifyReply } from "./classify.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -299,6 +300,45 @@ app.get(
         "Content-Disposition",
         `attachment; filename*=UTF-8''${encodeURIComponent(meta.name)}`,
       )
+      .send(buffer);
+  }),
+);
+// rename a document (the extension is kept unless the new name brings its own)
+app.patch(
+  "/api/documents/:id",
+  wrap(async (req, res) => {
+    const meta = await db.get("documents", req.params.id);
+    if (!meta) return res.status(404).json({ error: "Not found" });
+    let name = String(req.body?.name ?? "")
+      .replace(/[\\/\u0000-\u001f]/g, "_")
+      .trim()
+      .slice(0, 150);
+    if (!name) throw new Error("Name cannot be empty");
+    const ext = /\.[A-Za-z0-9]{1,8}$/.exec(meta.name)?.[0] || "";
+    if (ext && !/\.[A-Za-z0-9]{1,8}$/.test(name)) name += ext;
+    await db.update("documents", meta.id, { name });
+    dropFromCache(meta.id); // the cached copy still carries the old name
+    res.json({ ...meta, name });
+  }),
+);
+// open a document inside the app (PDF / image / text); everything else must be downloaded
+const PREVIEWABLE =
+  /^(application\/pdf|image\/(png|jpe?g|gif|webp)|text\/plain)(;|$)/i;
+app.get(
+  "/api/documents/:id/preview",
+  wrap(async (req, res) => {
+    const { meta, buffer } = await loadDoc(req.params.id);
+    if (!PREVIEWABLE.test(meta.mime || ""))
+      return res
+        .status(415)
+        .json({ error: "This file type cannot be previewed. Download it instead." });
+    res
+      .set("Content-Type", meta.mime)
+      .set(
+        "Content-Disposition",
+        `inline; filename*=UTF-8''${encodeURIComponent(meta.name)}`,
+      )
+      .set("X-Content-Type-Options", "nosniff") // never let the browser guess a different type
       .send(buffer);
   }),
 );
@@ -1314,6 +1354,7 @@ app.post(
 // ---------- pre-send check, pipeline board, analytics ----------
 registerInsights(app, { wrap, scheduler });
 registerTracker(app, { wrap, scheduler });
+registerQuickReplies(app, { wrap, scheduler });
 
 // ---------- static site ----------
 const dist = path.join(__dirname, "..", "dist");

@@ -10,9 +10,16 @@ import {
   Copy,
   Square,
   ShieldAlert,
+  ClipboardPaste,
+  Mail,
+  X,
+  UserRound,
 } from "lucide-react";
 import { api } from "../api.js";
-import { Empty, Field, useLoad, useToast } from "../ui.jsx";
+import { Empty, Field, copyText, pasteText, useLoad, useToast } from "../ui.jsx";
+
+const composeUrl = (p) =>
+  `/emails?compose=1&to=${encodeURIComponent(p.email)}&name=${encodeURIComponent(p.name || "")}`;
 
 const STATUS = [
   ["new", "New"],
@@ -139,7 +146,7 @@ export default function Professors() {
             `${p.name} ${p.email} ${p.university} ${p.department} ${p.research} ${p.notes}`
               .toLowerCase()
               .includes(needle)) &&
-          (!statusF || p.status === statusF) &&
+          (!statusF || (p.status || "new") === statusF) &&
           (!onlyEmail || p.email) &&
           p.score >= minMatch,
       )
@@ -152,6 +159,42 @@ export default function Professors() {
             : (a.name || "").localeCompare(b.name || ""),
       );
   }, [profs, kws, q, statusF, onlyEmail, minMatch, sort]);
+
+  // how many professors per status (the tabs above the table)
+  const counts = useMemo(() => {
+    const c = {};
+    (profs || []).forEach((p) => {
+      const s = p.status || "new";
+      c[s] = (c[s] || 0) + 1;
+    });
+    return c;
+  }, [profs]);
+  // copy / export act on the ticked rows, or on everything currently shown
+  const target = sel.size ? rows.filter((p) => sel.has(p.id)) : rows;
+  const emailsOf = (list) => [...new Set(list.map((p) => (p.email || "").trim()).filter(Boolean))];
+  const copy = async (text, msg = "Copied") =>
+    (await copyText(text)) ? toast(msg) : toast("Could not copy. Select the text and press Ctrl+C", "err");
+  const copyEmails = async (sep = ", ") => {
+    const list = emailsOf(target);
+    if (!list.length) return toast("No email addresses in this selection", "err");
+    copy(list.join(sep), `Copied ${list.length} email address${list.length === 1 ? "" : "es"}`);
+  };
+  const copyContacts = () => {
+    const list = target.filter((p) => p.email);
+    if (!list.length) return toast("No email addresses in this selection", "err");
+    copy(list.map((p) => `${p.name || ""} <${p.email}>`.trim()).join("\n"), `Copied ${list.length} contact${list.length === 1 ? "" : "s"}`);
+  };
+  // paste buttons: read the clipboard (the browser may ask for permission)
+  const pasteLinks = async () => {
+    const t = await pasteText();
+    if (t == null) return toast("Clipboard is blocked here. Click the box and press Ctrl+V", "err");
+    setUrl((u) => (u.trim() ? `${u.trim()}\n${t.trim()}` : t.trim()));
+  };
+  const pasteKeywords = async () => {
+    const t = await pasteText();
+    if (t == null) return toast("Clipboard is blocked here. Click the box and press Ctrl+V", "err");
+    setKeywords((k) => (k.trim() ? `${k.trim()}, ${t.trim()}` : t.trim()));
+  };
 
   const find = async () => {
     setBusy(true);
@@ -258,6 +301,20 @@ export default function Professors() {
             ranks them against your interests. Public pages only; robots.txt is respected.
           </p>
         </div>
+        {profs?.length > 0 && (
+          <div className="btn-row">
+            <button
+              className="btn"
+              onClick={() => copyEmails()}
+              title="Copy the email addresses (comma separated) of the ticked rows, or of everything shown"
+            >
+              <Copy size={16} /> Copy {sel.size ? `${sel.size} selected` : "shown"} emails
+            </button>
+            <button className="btn primary" onClick={exportXlsx} title="Export the ticked rows, or everything shown, to Excel">
+              <Download size={16} /> Export {sel.size ? `${sel.size} selected` : `${rows.length} shown`} to Excel
+            </button>
+          </div>
+        )}
       </header>
 
       <section className="card pad">
@@ -272,6 +329,21 @@ export default function Professors() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
             />
+            <div className="mini-tools">
+              <button type="button" className="btn small" onClick={pasteLinks}>
+                <ClipboardPaste size={14} /> Paste link
+              </button>
+              {url.trim() && (
+                <button type="button" className="btn small" onClick={() => setUrl("")}>
+                  <X size={14} /> Clear
+                </button>
+              )}
+              {url.trim() && (
+                <span className="muted small">
+                  {url.split(/\s+/).filter(Boolean).length} link{url.split(/\s+/).filter(Boolean).length === 1 ? "" : "s"}
+                </span>
+              )}
+            </div>
           </Field>
           <Field label="Pages to follow" hint="Follows “Next” links on directories">
             <input type="number" min="1" max="15" value={pages} onChange={(e) => setPages(e.target.value)} />
@@ -431,8 +503,37 @@ export default function Professors() {
           hint="Comma separated. Used to rank professors by match (saved on this device). Example: machine learning, computer vision, 机器人"
         >
           <input value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="machine learning, NLP, robotics" />
+          <div className="mini-tools">
+            <button type="button" className="btn small" onClick={pasteKeywords}>
+              <ClipboardPaste size={14} /> Paste
+            </button>
+            {kws.length > 0 && (
+              <>
+                <button type="button" className="btn small" onClick={() => copy(keywords, "Interests copied")}>
+                  <Copy size={14} /> Copy
+                </button>
+                <button type="button" className="btn small" onClick={() => setKeywords("")}>
+                  <X size={14} /> Clear
+                </button>
+                <span className="muted small">{kws.length} keyword{kws.length === 1 ? "" : "s"}</span>
+              </>
+            )}
+          </div>
         </Field>
       </section>
+
+      {profs?.length > 0 && (
+        <div className="status-tabs" role="tablist" aria-label="Filter by status">
+          <button className={!statusF ? "on" : ""} onClick={() => setStatusF("")}>
+            All <b>{profs.length}</b>
+          </button>
+          {STATUS.map(([v, l]) => (
+            <button key={v} className={statusF === v ? "on" : ""} onClick={() => setStatusF(statusF === v ? "" : v)}>
+              {l} <b>{counts[v] || 0}</b>
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="toolbar">
         <div className="input-icon grow">
@@ -466,6 +567,20 @@ export default function Professors() {
       {sel.size > 0 && (
         <div className="bulkbar">
           <span>{sel.size} selected</span>
+          <button className="btn small" onClick={() => copyEmails()}>
+            <Copy size={14} /> Emails
+          </button>
+          <button className="btn small" onClick={() => copyEmails("\n")} title="One address per line">
+            <Copy size={14} /> One per line
+          </button>
+          <button className="btn small" onClick={copyContacts} title="Name <email> per line">
+            <Copy size={14} /> Name + email
+          </button>
+          <button className="btn small" onClick={exportXlsx}>
+            <Download size={14} /> Excel
+          </button>
+          <span className="bulk-sep" aria-hidden />
+          <span className="muted small">Mark as</span>
           {STATUS.map(([v, l]) => (
             <button key={v} className="btn small" onClick={() => bulkStatus(v)}>
               {l}
@@ -473,6 +588,9 @@ export default function Professors() {
           ))}
           <button className="btn small danger-o" onClick={remove}>
             <Trash2 size={14} /> Delete
+          </button>
+          <button className="icon-btn" onClick={() => setSel(new Set())} aria-label="Clear selection" title="Clear selection">
+            <X size={16} />
           </button>
         </div>
       )}
@@ -517,6 +635,16 @@ export default function Professors() {
                     <strong>{p.name || "(unknown)"}</strong> <ExternalLink size={12} />
                   </a>
                   <small>{p.title}</small>
+                  <span className="prof-quick">
+                    <button type="button" title="Copy name" onClick={() => copy(p.name || "", "Name copied")}>
+                      <UserRound size={12} /> name
+                    </button>
+                    {p.email && (
+                      <Link to={composeUrl(p)} title="Write an email to this professor">
+                        <Mail size={12} /> write email
+                      </Link>
+                    )}
+                  </span>
                   <span className="prof-links-mini">
                     {p.homepage && (
                       <a href={p.homepage} target="_blank" rel="noreferrer">
@@ -544,10 +672,7 @@ export default function Professors() {
                     <button
                       className="prof-mail"
                       title="Copy email"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(p.email);
-                        toast("Copied");
-                      }}
+                      onClick={() => copy(p.email, "Email copied")}
                     >
                       {p.email} <Copy size={12} />
                     </button>

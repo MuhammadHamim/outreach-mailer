@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react'
-import { tell } from '../core/confirm'
+import { useEffect, useRef, useState } from 'react'
+import { ask, tell } from '../core/confirm'
 import * as api from '../core/api'
-import type { Rec } from '../core/data'
+import { normalize, type Rec } from '../core/data'
 import { pdfFile } from '../core/pdf'
 import { ThemeBtn } from '../core/theme'
 import { ContextMenu } from '../canvas/ContextMenu'
@@ -28,6 +28,34 @@ export function Editor({ user, init, onBack }: { user: api.User; init: Rec; onBa
   const [sheet, setSheet] = useState<'design' | 'layers'>('design'), [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const { rec, d } = doc, design = dz.design
   useShortcuts(doc, dz, vp, () => dz.api.pick(null))
+  const [note, setNote] = useState('')
+  const flash = (m: string) => { setNote(m); setTimeout(() => setNote(''), 1600) }
+  const applyJson = (nd: ReturnType<typeof normalize>) => {
+    doc.edit((x) => ({ ...x, basics: nd.basics, sections: nd.sections, style: nd.style, fmt: nd.fmt, layout: nd.layout }))
+    if (nd.template && TEMPLATES[nd.template]) doc.patch((r) => ({ ...r, template: nd.template! }))
+  }
+  // one-click copy / paste of the whole resume as JSON (the JSON window stays for reading and editing)
+  const copyJson = async () => {
+    try { await navigator.clipboard.writeText(JSON.stringify({ template: rec.template, ...d }, null, 2)); flash('JSON copied') } catch { setJson(true) }
+  }
+  const pasteJson = async () => {
+    let t = ''
+    try { t = await navigator.clipboard.readText() } catch { setJson(true); return } // clipboard blocked: the JSON window has a paste box
+    let nd: ReturnType<typeof normalize>
+    try { nd = normalize(JSON.parse(t)) } catch { tell('The clipboard does not contain valid resume JSON.'); return }
+    if (!(await ask('Replace this resume with the JSON from your clipboard? You can undo with Ctrl+Z.', 'Replace'))) return
+    applyJson(nd); flash('JSON pasted')
+  }
+  // Ctrl+S saves right away (it also autosaves)
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); doc.flush().then(() => flash('Saved')) } }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  })
+  const status = (
+    <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+      <span className={'h-1.5 w-1.5 rounded-full ' + (doc.saved ? 'bg-emerald-500' : 'animate-pulse bg-amber-500')} />{note || (doc.saved ? 'Saved' : 'Saving…')}
+    </span>
+  )
 
   const exportPdf = async (print: boolean) => {
     await dz.clearSel()
@@ -59,17 +87,19 @@ export function Editor({ user, init, onBack }: { user: api.User; init: Rec; onBa
           <IconBtn n="chevron" title="Back to My Resumes" aria-label="Back" onClick={async () => { if (!doc.saved) await doc.flush(); onBack() }} style={{ transform: 'rotate(90deg)' }} />
           <IconBtn n="undo" title="Undo (Ctrl+Z)" disabled={!doc.canUndo} onClick={undo} /><IconBtn n="redo" title="Redo (Ctrl+Shift+Z)" disabled={!doc.canRedo} onClick={redo} />
           <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800 lg:hidden">{rec.name}</span>
-          <span className="text-xs text-slate-500 lg:hidden">{doc.saved ? 'Saved' : 'Saving…'}</span>
+          <span className="lg:hidden">{status}</span>
           <button className={'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition ' + (design ? 'bg-[#0d99ff] text-white' : 'bg-slate-100 text-slate-800 hover:bg-slate-200')} onClick={() => dz.setDesign(!design)} title="Design mode: edit visually like Figma"><Icon n="move" size={14} />Design</button>
           {!design && <button className={sec + ' !h-8 !px-2.5 !text-xs lg:hidden'} onClick={() => setTab(tab === 'edit' ? 'preview' : 'edit')}>{tab === 'edit' ? 'Preview' : 'Edit'}</button>}
           <button className={sec + ' !h-8 !px-2.5 !text-xs lg:hidden'} aria-label="Toggle toolbar" aria-expanded={bar} onClick={() => setBar(!bar)}>{bar ? '✕' : '☰'}</button>
           <div className={`${bar ? 'flex' : 'hidden'} w-full flex-col gap-2 lg:flex lg:w-auto lg:flex-1 lg:flex-row lg:items-center`}>
             <input className={inp + ' !h-8 !text-xs lg:max-w-48'} value={rec.name} onChange={(e) => doc.patch((r) => ({ ...r, name: e.target.value }))} aria-label="Resume name" />
             <select className={inp + ' !h-8 !text-xs lg:max-w-56'} value={rec.template} onChange={(e) => doc.patch((r) => ({ ...r, template: e.target.value }))}>{Object.entries(TEMPLATES).map(([k, t]) => <option key={k} value={k}>{t.name}</option>)}</select>
-            <span className="hidden text-xs text-slate-500 lg:inline">{doc.saved ? 'Saved' : 'Saving…'}</span>
+            <span className="hidden lg:inline">{status}</span>
             <div className="flex flex-wrap items-center gap-1.5 lg:ml-auto">
               <ThemeBtn />
-              <button className={sec + ' !h-8 !px-2.5 !text-xs'} onClick={() => setJson(true)}><Icon n="code" size={14} />&nbsp;JSON</button>
+              <button className={sec + ' !h-8 !px-2.5 !text-xs'} onClick={copyJson} title="Copy this resume as JSON"><Icon n="copy" size={14} />&nbsp;Copy JSON</button>
+              <button className={sec + ' !h-8 !px-2.5 !text-xs'} onClick={pasteJson} title="Replace this resume with the JSON in your clipboard"><Icon n="page" size={14} />&nbsp;Paste JSON</button>
+              <button className={sec + ' !h-8 !px-2.5 !text-xs'} onClick={() => setJson(true)} title="Read, edit or paste JSON in a window"><Icon n="code" size={14} />&nbsp;JSON</button>
               {window.self === window.top && <button className={sec + ' !h-8 !px-2.5 !text-xs'} disabled={busy} onClick={() => exportPdf(false)} title="Direct file download (pages as images)">PDF file</button>}
               <button className={pri + ' !h-8 !px-3 !text-xs'} disabled={busy} onClick={() => exportPdf(true)}>{busy ? 'Preparing…' : 'Download PDF'}</button>
             </div>
@@ -101,7 +131,7 @@ export function Editor({ user, init, onBack }: { user: api.User; init: Rec; onBa
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} api={dz.api} onClose={() => setMenu(null)} />}
       {json && <JsonModal data={d} tpl={rec.template} onClose={() => setJson(false)}
-        onApply={(nd) => { doc.edit((x) => ({ ...x, basics: nd.basics, sections: nd.sections, style: nd.style, fmt: nd.fmt, layout: nd.layout })); if (nd.template && TEMPLATES[nd.template]) doc.patch((r) => ({ ...r, template: nd.template! })) }} />}
+        onApply={applyJson} />}
     </div>
   )
 }

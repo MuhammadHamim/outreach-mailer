@@ -54,3 +54,25 @@ export function useLoad(fn, deps = []) {
   useEffect(() => { reload(); }, [reload]);
   return [data, reload, err, setData];
 }
+
+// ---- clipboard helpers (copy / paste buttons) ----
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // older webviews: fall back to a hidden textarea
+    try {
+      const t = document.createElement('textarea');
+      t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.appendChild(t); t.select();
+      const ok = document.execCommand('copy');
+      t.remove();
+      return ok;
+    } catch { return false; }
+  }
+}
+// returns null when the browser blocks clipboard reading (the user can still press Ctrl+V)
+export async function pasteText() {
+  try { return await navigator.clipboard.readText(); } catch { return null; }
+}

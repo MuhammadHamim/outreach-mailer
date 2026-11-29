@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { CornerUpLeft, Paperclip, UploadCloud } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { CornerUpLeft, Paperclip, UploadCloud, Zap } from "lucide-react";
 import { api } from "./api";
 import { fmtSize, useToast } from "./ui";
 import RichEditor from "./RichEditor";
@@ -11,6 +11,32 @@ export default function ReplyComposer({ emailId, docs = [], onSent }) {
   const [bodyHtml, setBodyHtml] = useState(""),
     [bodyText, setBodyText] = useState("");
   const [sig, setSig] = useState(null);
+  // quick replies: ready-made answers that fit what the professor wrote
+  const [quick, setQuick] = useState(null),
+    [draftHtml, setDraftHtml] = useState("");
+  useEffect(() => {
+    api
+      .get(`/api/emails/${emailId}/quick-replies`)
+      .then(setQuick)
+      .catch(() => setQuick(null));
+  }, [emailId]);
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const toHtml = (t) =>
+    t
+      .split(/\n{2,}/)
+      .map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`)
+      .join("");
+  // only fills the box: the student reads it, edits it and presses Send
+  const fill = (q) => {
+    if (bodyText.trim() && !window.confirm("Replace what you have typed with this quick reply?")) return;
+    const html = toHtml(q.body);
+    setDraftHtml(html);
+    setBodyHtml(html);
+    setBodyText(q.body);
+    if (q.attachments?.length) setAttach((s) => new Set([...s, ...q.attachments]));
+    setEditorKey((k) => k + 1);
+    toast("Draft filled in. Read it, edit it if needed, then press Send");
+  };
   const [extra, setExtra] = useState([]),
     [attach, setAttach] = useState(new Set());
   const [uploading, setUploading] = useState(false),
@@ -52,6 +78,7 @@ export default function ReplyComposer({ emailId, docs = [], onSent }) {
       });
       setBodyHtml("");
       setBodyText("");
+      setDraftHtml("");
       setAttach(new Set());
       setEditorKey((k) => k + 1); // clears the editor
       toast("Reply sent");
@@ -64,8 +91,21 @@ export default function ReplyComposer({ emailId, docs = [], onSent }) {
 
   return (
     <div className="composer reply-composer">
+      {quick?.items?.length > 0 && (
+        <div className="quick-replies">
+          <span className="lbl">
+            <Zap size={13} /> Quick replies
+          </span>
+          {quick.items.map((q) => (
+            <button key={q.id} type="button" className={`qr ${q.primary ? "primary" : ""}`} onClick={() => fill(q)} title="Fills the box below. Nothing is sent yet.">
+              {q.label}
+            </button>
+          ))}
+        </div>
+      )}
       <RichEditor
         key={editorKey}
+        value={draftHtml}
         minHeight={140}
         onChange={(h, t) => {
           setBodyHtml(h);

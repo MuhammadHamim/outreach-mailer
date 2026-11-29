@@ -30,6 +30,14 @@ import {
   setRotate,
 } from "./mailer.js";
 import { PROVIDERS } from "./providers.js";
+import {
+  registerInsights,
+  lintRows,
+  blockMessage,
+  STAGE_IDS,
+} from "./insights.js";
+import { startAutoFollowUps, DEFAULT_FOLLOWUP_TEXT } from "./autofollow.js";
+import { classifyReply } from "./classify.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -162,6 +170,13 @@ app.get(
       followUpDue,
       accountReady: !!(acc.email && acc.hasCode),
       unreadReplies: emails.reduce((n, e) => n + (e.unread || 0), 0),
+      hotUnread: emails.filter(
+        (e) =>
+          e.unread && ["positive", "needs_info"].includes(e.replyCategory),
+      ).length,
+      autoDrafts: emails.filter(
+        (e) => e.auto && e.kind === "followup" && e.status === "draft",
+      ).length,
       inbox: inbox.status,
       todaySent: scheduler.todaySent(),
       settings: scheduler.getSettings(),
@@ -173,7 +188,12 @@ app.get(
     });
   }),
 );
-app.get("/api/settings", (req, res) => res.json(scheduler.getSettings()));
+app.get("/api/settings", (req, res) =>
+  res.json({
+    ...scheduler.getSettings(),
+    autoFollowUpDefaultText: DEFAULT_FOLLOWUP_TEXT,
+  }),
+);
 app.put(
   "/api/settings",
   wrap(async (req, res) =>
@@ -617,6 +637,7 @@ app.post(
       tags = [],
       mode = "draft",
       sendAt,
+      ignoreLint = false,
     } = req.body || {};
     const addr = String(to || "").trim();
     if (!/^\S+@\S+\.\S+$/.test(addr))
@@ -643,6 +664,18 @@ app.post(
         windowEnd: t + scheduler.graceMs(),
       };
     }
+    const lint = await lintRows([
+      {
+        id,
+        to: addr,
+        toName: String(toName).trim(),
+        subject: String(subject).trim(),
+        body: text,
+        attachments,
+      },
+    ]);
+    if (plan.status === "scheduled" && lint.withErrors && !ignoreLint)
+      throw new Error(blockMessage(lint));
     await db.set("emails", id, {
       batchId: null,
       batchName: "Manual",
@@ -660,7 +693,11 @@ app.post(
       createdAt: now,
     });
     if (plan.status === "scheduled") await scheduler.reload();
-    res.json({ id, status: plan.status });
+    res.json({
+      id,
+      status: plan.status,
+      warnings: lint.rows[0].issues.filter((i) => i.level === "warning"),
+    });
   }),
 );
 
@@ -746,6 +783,12 @@ app.patch(
       throw new Error("Invalid email address");
     if ("tags" in req.body) patch.tags = normTags(req.body.tags);
     if ("noFollowUp" in req.body) patch.noFollowUp = !!req.body.noFollowUp;
+    if ("stage" in req.body) {
+      patch.stage = STAGE_IDS.includes(req.body.stage) ? req.body.stage : null;
+      // once a call is booked or the answer is final, stop chasing this person
+      if (["meeting", "offer", "declined"].includes(patch.stage))
+        patch.noFollowUp = true;
+    }
     await db.update("emails", e.id, patch);
     res.json(await db.get("emails", e.id));
   }),
@@ -857,6 +900,10 @@ app.get(
         text: r.text,
         quoted: r.quoted,
         auto: r.auto,
+        category: r.auto
+          ? "auto"
+          : r.category ||
+            classifyReply({ text: r.text, subject: r.subject, auto: r.auto }),
         attachments: r.attachments || [],
         read: r.read,
       })),
@@ -1106,7 +1153,13 @@ const shuffle = (a) => {
 app.post(
   "/api/schedule",
   wrap(async (req, res) => {
-    const { ids = [], preview, shuffle: doShuffle, ...opts } = req.body || {};
+    const {
+      ids = [],
+      preview,
+      shuffle: doShuffle,
+      ignoreLint,
+      ...opts
+    } = req.body || {};
     const idSet = new Set(ids);
     let rows = (await db.list("emails"))
       .filter(
@@ -1121,6 +1174,10 @@ app.post(
         "Nothing to schedule (only draft, scheduled or failed emails can be scheduled)",
       );
     if (doShuffle) rows = shuffle(rows);
+    if (!preview && !ignoreLint) {
+      const lint = await lintRows(rows);
+      if (lint.withErrors) throw new Error(blockMessage(lint));
+    }
     const tz = opts.tz || scheduler.getSettings().tz;
     const times = computeTimes({
       ...opts,
@@ -1252,6 +1309,9 @@ app.post(
   }),
 );
 
+// ---------- pre-send check, pipeline board, analytics ----------
+registerInsights(app, { wrap, scheduler });
+
 // ---------- static site ----------
 const dist = path.join(__dirname, "..", "dist");
 if (fs.existsSync(dist)) {
@@ -1266,6 +1326,17 @@ if (fs.existsSync(dist)) {
 const port = process.env.PORT || 3000;
 await loadAccount();
 await scheduler.start();
+const autoFollow = startAutoFollowUps({
+  scheduler,
+  getAccount,
+  prepareHtml,
+  buildFollowHtml,
+});
+app.post(
+  "/api/auto-followups/run",
+  wrap(async (req, res) => res.json(await autoFollow.run({ force: true }))),
+);
+inbox.backfillCategories().catch(() => {});
 const host = PASSWORD ? "0.0.0.0" : "127.0.0.1"; // no password => only this computer can open it
 app.listen(port, host, () =>
   console.log(

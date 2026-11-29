@@ -16,6 +16,7 @@ import {
   Moon,
   Sun,
   Monitor,
+  Kanban,
 } from "lucide-react";
 import { api } from "./api.js";
 import Credit from "./Credit.jsx";
@@ -32,6 +33,7 @@ import Resumes from "./pages/Resumes.jsx";
 import SettingsPage from "./pages/Settings.jsx";
 import Signatures from "./pages/Signatures.jsx";
 import Professors from "./pages/Professors.jsx";
+import Pipeline from "./pages/Pipeline.jsx";
 
 // Sidebar structure: [group label, [[path, label, icon], ...]]. Settings is pinned to the bottom separately.
 const GROUPS = [
@@ -42,6 +44,7 @@ const GROUPS = [
       ["/import", "Import", FileUp],
       ["/professors", "Professors", GraduationCap],
       ["/emails", "Emails", Mail],
+      ["/pipeline", "Pipeline", Kanban],
     ],
   ],
   [
@@ -128,7 +131,7 @@ export default function App() {
       } else if (e.key === "\\") {
         e.preventDefault();
         toggleSidebar();
-      } else if (isDesktop && /^[1-8]$/.test(e.key)) {
+      } else if (isDesktop && /^[1-9]$/.test(e.key)) {
         e.preventDefault();
         navigate(ALL[Number(e.key) - 1][0]);
       }
@@ -232,6 +235,7 @@ export default function App() {
             <Route path="/import" element={<ImportPage />} />
             <Route path="/professors" element={<Professors />} />
             <Route path="/emails" element={<Emails />} />
+            <Route path="/pipeline" element={<Pipeline />} />
             <Route path="/documents" element={<Documents />} />
             <Route path="/resumes" element={<Resumes />} />
             <Route path="/signatures" element={<Signatures />} />

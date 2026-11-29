@@ -19,6 +19,10 @@ let settings = {
   missedGraceMin: 60,
   followUpDays: 7,
   checkReplies: true,
+  autoFollowUp: false, // create follow-ups by itself when nobody answered
+  autoFollowUpMax: 2, // at most this many per person
+  autoFollowUpSend: false, // false = only drafts to review, true = schedule them too
+  autoFollowUpText: "", // empty = built-in default text
 };
 
 export const getSettings = () => settings;
@@ -44,6 +48,16 @@ export async function saveSettings(patch) {
       Math.min(90, parseInt(patch.followUpDays) || 7),
     );
   if ("checkReplies" in patch) clean.checkReplies = !!patch.checkReplies;
+  if ("autoFollowUp" in patch) clean.autoFollowUp = !!patch.autoFollowUp;
+  if ("autoFollowUpSend" in patch)
+    clean.autoFollowUpSend = !!patch.autoFollowUpSend;
+  if ("autoFollowUpMax" in patch)
+    clean.autoFollowUpMax = Math.max(
+      1,
+      Math.min(3, parseInt(patch.autoFollowUpMax) || 2),
+    );
+  if ("autoFollowUpText" in patch)
+    clean.autoFollowUpText = String(patch.autoFollowUpText || "").slice(0, 4000);
   settings = { ...settings, ...clean };
   await db.set("settings", "main", settings);
   return settings;

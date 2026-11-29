@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import * as db from "./db.js";
 import { imapCredentials, mailMode, allAccounts } from "./mailer.js";
 import { explainImapError } from "./providers.js";
+import { classifyReply, CATEGORIES } from "./classify.js";
 
 let running = false;
 export const status = { lastSync: 0, error: "", syncing: false };
@@ -23,6 +24,12 @@ const QUOTE_START = [
   /^\s*在 .{3,80}写道[:：]\s*$/,
   /^\s*>/,
 ];
+
+// add the tag that goes with a reply category ("Interested", "Declined"...) without touching other tags
+const withTag = (tags, tag) => {
+  const t = Array.isArray(tags) ? tags : [];
+  return !tag || t.includes(tag) ? t : [...t, tag].slice(0, 12);
+};
 
 /** Split a reply into what the person wrote and the quoted history below it. */
 export function splitQuoted(text) {
@@ -145,6 +152,7 @@ async function syncAccount(a) {
           /auto-(replied|generated)/i.test(
             String(mail.headers?.get("auto-submitted") || ""),
           );
+        const category = classifyReply({ text, subject: mail.subject, auto });
         await db.set("replies", id, {
           emailId: c.parent.id,
           direction: "in",
@@ -156,6 +164,7 @@ async function syncAccount(a) {
           text: text.slice(0, 20000),
           quoted,
           auto,
+          category,
           attachments: (mail.attachments || []).map((a) => ({
             filename: a.filename || "file",
             size: a.size || 0,
@@ -170,7 +179,24 @@ async function syncAccount(a) {
             unread: (cur.unread || 0) + 1,
             lastReplyAt: Date.now(),
             ...(cur.status === "sent" && !auto ? { status: "replied" } : {}),
+            ...(!auto
+              ? {
+                  replyCategory: category,
+                  tags: withTag(cur.tags, CATEGORIES[category].tag),
+                }
+              : {}),
           });
+        // an answer to a follow-up belongs to the first email of the conversation too
+        if (cur?.parentId && !auto) {
+          const root = await db.get("emails", cur.parentId);
+          if (root)
+            await db.update("emails", root.id, {
+              replyCategory: category,
+              lastReplyAt: Date.now(),
+              tags: withTag(root.tags, CATEGORIES[category].tag),
+              ...(root.status === "sent" ? { status: "replied" } : {}),
+            });
+        }
         newReplies++;
       }
       await db.set("settings", `inbox_${a.id}`, {
@@ -221,4 +247,29 @@ export async function syncReplies() {
     ...(skipped ? { skipped: true } : {}),
     ...(errors.length ? { errors } : {}),
   };
+}
+
+/** Give replies that were stored before categories existed a category (runs once at start-up, cheap). */
+export async function backfillCategories() {
+  const replies = (await db.list("replies")).filter((r) => !r.category);
+  if (!replies.length) return 0;
+  await db.updateMany(
+    "replies",
+    replies.map((r) => [
+      r.id,
+      { category: classifyReply({ text: r.text, subject: r.subject, auto: r.auto }) },
+    ]),
+  );
+  // newest real answer decides the category shown on the email
+  const latest = new Map();
+  for (const r of (await db.list("replies")).filter((x) => !x.auto && x.category))
+    if (!latest.has(r.emailId) || latest.get(r.emailId).date < r.date) latest.set(r.emailId, r);
+  const emails = new Map((await db.list("emails")).map((e) => [e.id, e]));
+  const pairs = [];
+  for (const [emailId, r] of latest) {
+    const e = emails.get(emailId);
+    if (e && !e.replyCategory) pairs.push([emailId, { replyCategory: r.category }]);
+  }
+  await db.updateMany("emails", pairs);
+  return replies.length;
 }

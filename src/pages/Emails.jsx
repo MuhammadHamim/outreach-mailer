@@ -32,6 +32,8 @@ import ComposeModal from "../ComposeModal.jsx";
 import EmailPane from "../EmailPane.jsx";
 import ReplyComposer from "../ReplyComposer.jsx";
 import SignaturePicker from "../SignaturePicker.jsx";
+import { LintSummary } from "../Lint.jsx";
+import { CategoryChip } from "../Insights.jsx";
 
 const STATUSES = [
   "draft",
@@ -105,7 +107,9 @@ export default function Emails() {
     [modal, setModal] = useState(null),
     [inbox, setInbox] = useState({}),
     [syncing, setSyncing] = useState(false),
-    [active, setActive] = useState(null); // row shown in the preview pane
+    [active, setActive] = useState(() =>
+      new URLSearchParams(window.location.search).get("focus"),
+    ); // row shown in the preview pane (the Pipeline board links here with ?focus=<id>)
   const toast = useToast();
   const tz = cfg.tz;
 
@@ -181,6 +185,8 @@ export default function Emails() {
   const quickOf = (e, k) =>
     k === "due"
       ? isDue(e)
+      : k === "auto"
+        ? !!e.auto && e.status === "draft"
       : k === "unread"
         ? !!e.unread
         : k === "noreply"
@@ -206,6 +212,7 @@ export default function Emails() {
       due: base.filter((e) => isDue(e)).length,
       unread: base.filter((e) => e.unread).length,
       noreply: base.filter((e) => quickOf(e, "noreply")).length,
+      auto: base.filter((e) => quickOf(e, "auto")).length,
     }),
     [base, kids, cfg],
   ); // eslint-disable-line
@@ -338,6 +345,7 @@ export default function Emails() {
           ["due", `Follow-up due`, BellRing],
           ["unread", "Unread replies", MessageCircle],
           ["noreply", "No reply yet", Mail],
+          ["auto", "Auto follow-up drafts", CornerUpLeft],
         ].map(([k, l, Icon]) => (
           <button
             key={k}
@@ -537,6 +545,7 @@ export default function Emails() {
                       <MessageCircle size={12} /> {e.replyCount}
                     </span>
                   )}
+                  {e.replyCategory && <CategoryChip id={e.replyCategory} />}
                   {isDue(e) && (
                     <span
                       className="due-pill"
@@ -698,7 +707,15 @@ export function ScheduleModal({ ids, tz, onClose, onDone }) {
   });
   const [prev, setPrev] = useState(null),
     [err, setErr] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [lint, setLint] = useState(null), // pre-send check of the selected emails
+    [force, setForce] = useState(false);
+  useEffect(() => {
+    api
+      .post("/api/lint", { ids })
+      .then(setLint)
+      .catch(() => {});
+  }, []); // eslint-disable-line
   const set = (k, v) => {
     setF((x) => ({ ...x, [k]: v }));
     setPrev(null);
@@ -715,6 +732,7 @@ export function ScheduleModal({ ids, tz, onClose, onDone }) {
     shuffle: f.shuffle,
     skipWeekends: f.skipWeekends,
     minGapMin: Number(f.minGapMin) || 0,
+    ...(force ? { ignoreLint: true } : {}),
     ...(f.useWindow
       ? { windowStart: f.windowStart, windowEnd: f.windowEnd }
       : {}),
@@ -751,7 +769,8 @@ export function ScheduleModal({ ids, tz, onClose, onDone }) {
             Cancel
           </button>
           {f.mode === "now" || prev ? (
-            <button className="btn primary" disabled={busy} onClick={confirm_}>
+            <button className="btn primary" disabled={busy || (lint?.withErrors > 0 && !force)}
+              onClick={confirm_}>
               <Send size={16} />{" "}
               {f.mode === "now" ? "Send now" : "Confirm schedule"}
             </button>
@@ -857,6 +876,7 @@ export function ScheduleModal({ ids, tz, onClose, onDone }) {
           />
         </>
       )}
+      <LintSummary lint={lint} force={force} onForce={setForce} />
       {err && <div className="form-err">{err}</div>}
       {prev && (
         <div className="preview-times">
@@ -1096,6 +1116,7 @@ function Thread({ email, tz, onFollowUp, onChanged, docs = [] }) {
               {fmtTime(i.at, tz)}
               {i.auto ? " · automatic reply" : ""}
             </span>
+            {i.type === "in" && !i.auto && <CategoryChip id={i.category} />}
           </div>
           <div className="bsub small muted">{i.subject}</div>
           {i.html ? (

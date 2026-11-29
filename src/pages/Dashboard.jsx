@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { Clock, CheckCircle2, AlertTriangle, FileText, PauseCircle, PlayCircle, ArrowRight, MessageCircle, BellRing, GraduationCap, Check } from 'lucide-react';
+import { Clock, CheckCircle2, AlertTriangle, FileText, PauseCircle, PlayCircle, ArrowRight, MessageCircle, BellRing, GraduationCap, Check, CornerUpLeft, Sparkles } from 'lucide-react';
 import { api } from '../api.js';
 import { useEffect, useState } from 'react';
 import { useLoad, fmtTime, useToast } from '../ui.jsx';
 import Tour from '../Tour.jsx';
+import { Analytics } from '../Insights.jsx';
 
 export default function Dashboard() {
   const [d, reload, err] = useLoad(() => api.get('/api/overview'));
@@ -52,9 +53,11 @@ export default function Dashboard() {
           <div key={label} className={`stat ${tone}`}><span className="stat-ic"><Icon size={18} /></span><div><div className="stat-n">{n}</div><div className="stat-l">{label}</div></div></div>
         ))}
       </section>
-      {(d.unreadReplies > 0 || d.followUpDue > 0 || c.missed > 0) && (
+      {(d.unreadReplies > 0 || d.followUpDue > 0 || c.missed > 0 || d.autoDrafts > 0) && (
         <div className="alert-row">
           {d.unreadReplies > 0 && <Link to="/emails" className="alert green"><MessageCircle size={16} /> <b>{d.unreadReplies}</b> unread repl{d.unreadReplies > 1 ? 'ies' : 'y'}</Link>}
+          {d.hotUnread > 0 && <Link to="/pipeline" className="alert green"><Sparkles size={16} /> <b>{d.hotUnread}</b> look{d.hotUnread > 1 ? '' : 's'} interested</Link>}
+          {d.autoDrafts > 0 && <Link to="/emails" className="alert amber"><CornerUpLeft size={16} /> <b>{d.autoDrafts}</b> auto follow-up draft{d.autoDrafts > 1 ? 's' : ''} to review</Link>}
           {d.followUpDue > 0 && <Link to="/emails" className="alert amber"><BellRing size={16} /> <b>{d.followUpDue}</b> need a follow-up</Link>}
           {c.missed > 0 && <Link to="/emails" className="alert red"><AlertTriangle size={16} /> <b>{c.missed}</b> missed their time</Link>}
         </div>
@@ -75,6 +78,7 @@ export default function Dashboard() {
             ))}</ul>}
         </section>
       </div>
+      <Analytics />
       {tour && <Tour onClose={() => setTour(false)} />}
     </div>
   );

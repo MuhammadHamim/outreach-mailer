@@ -4,6 +4,7 @@ import { api } from "./api";
 import { Field, Modal, useToast } from "./ui";
 import RichEditor from "./RichEditor"; // NEW
 import SignaturePicker from "./SignaturePicker"; // NEW
+import { LintIssues } from "./Lint"; // pre-send check
 
 const pad = (n) => String(n).padStart(2, "0");
 const localInput = (d) =>
@@ -78,6 +79,28 @@ export default function ComposeModal({ docs = [], onClose, onDone }) {
     }
   };
 
+  // pre-send check: look at the draft a moment after the last keystroke
+  const [lint, setLint] = useState(null);
+  useEffect(() => {
+    if (!subject.trim() && !bodyText.trim()) {
+      setLint(null);
+      return;
+    }
+    const t = setTimeout(
+      () =>
+        api
+          .post("/api/lint", {
+            email: { to, toName, subject, body: bodyText, attachments: [...attach] },
+          })
+          // "already emailed" is shown by the banner above, no need to repeat it
+          .then((r) => setLint(r.issues.filter((i) => i.code !== "already-contacted")))
+          .catch(() => {}),
+      600,
+    );
+    return () => clearTimeout(t);
+  }, [to, toName, subject, bodyText, attach]);
+  const blocked = mode !== "draft" && !!lint?.some((i) => i.level === "error");
+
   const sentBefore = prev.filter((d) => ["sent", "replied"].includes(d.status));
   const ready =
     /^\S+@\S+\.\S+$/.test(to.trim()) &&
@@ -126,7 +149,7 @@ export default function ComposeModal({ docs = [], onClose, onDone }) {
           </button>
           <button
             className="btn primary"
-            disabled={busy || uploading || !ready}
+            disabled={busy || uploading || !ready || blocked}
             onClick={go}
           >
             {mode === "draft" ? (
@@ -257,6 +280,8 @@ export default function ComposeModal({ docs = [], onClose, onDone }) {
           }}
         />
       </div>
+
+      <LintIssues issues={lint} />
 
       <h4>When</h4>
       <div className="seg">

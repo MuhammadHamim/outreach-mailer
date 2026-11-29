@@ -47,6 +47,13 @@ export default function Settings() {
   if (!form) return <div className="page"><div className="spinner" /></div>;
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const save = async () => { try { await api.put('/api/settings', form); toast('Settings saved'); reload(); } catch (e) { toast(e.message, 'err'); } };
+  const runNow = async () => {
+    try {
+      await api.put('/api/settings', form);
+      const r = await api.post('/api/auto-followups/run');
+      toast(r.created ? `${r.created} follow-up${r.created > 1 ? 's' : ''} ${r.mode === 'scheduled' ? 'scheduled' : 'created as drafts'}` : 'Nobody needs a follow-up right now');
+    } catch (e) { toast(e.message, 'err'); }
+  };
   return (
     <div className="page narrow">
       <header className="page-head"><div><h1>Settings</h1><p className="muted">Connect your mailbox, then tune how emails are sent.</p></div></header>
@@ -64,6 +71,24 @@ export default function Settings() {
           <Field label="Follow-up reminder after (days)" hint="Sent emails without a reply are marked “Follow up” after this many days."><input type="number" min="1" max="90" value={form.followUpDays ?? 7} onChange={(e) => set('followUpDays', e.target.value)} /></Field>
         </div>
         <button className="btn primary" onClick={save}>Save settings</button>
+      </section>
+      <section className="card pad">
+        <h3>Automatic follow-ups</h3>
+        <p className="muted">When a professor has not answered after the follow-up reminder time above, the app prepares a follow-up in the same conversation. It stops as soon as they reply, and never contacts anyone marked “no follow-up”. Emails older than 60 days are left alone.</p>
+        <Toggle checked={!!form.autoFollowUp} onChange={(v) => set('autoFollowUp', v)} label="Prepare follow-ups automatically" />
+        {form.autoFollowUp && (
+          <div className="auto-box">
+            <Field label="Maximum follow-ups per person" hint="Each one waits the same number of days after the previous email."><select value={form.autoFollowUpMax ?? 2} onChange={(e) => set('autoFollowUpMax', e.target.value)}>{[1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}</select></Field>
+            <Toggle checked={!!form.autoFollowUpSend} onChange={(v) => set('autoFollowUpSend', v)} label="Also send them automatically on weekday mornings (otherwise they wait as drafts for you to review)" />
+            <Field label="Message" hint={<>Use <code>{'{{name}}'}</code> for the professor's name. Your default signature is added, and your original email is quoted below.</>}>
+              <textarea value={form.autoFollowUpText || form.autoFollowUpDefaultText || ''} onChange={(e) => set('autoFollowUpText', e.target.value)} />
+            </Field>
+          </div>
+        )}
+        <div className="btn-row">
+          <button className="btn primary" onClick={save}>Save settings</button>
+          <button className="btn" onClick={runNow} title="Save and look for people who need a follow-up right now">Check now</button>
+        </div>
       </section>
       <section className="card pad"><h3>Appearance</h3><p className="muted">Dark is the default. The resume editor follows the same choice.</p><ThemeSwitch labels /></section>
       {window.desktop && <StoragePanel />}

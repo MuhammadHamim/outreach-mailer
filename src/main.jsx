@@ -4,6 +4,7 @@ import App from './App.jsx';
 import { ToastProvider } from './ui.jsx';
 import './styles.css';
 import './desktop.css';
+import './insights.css';
 import './resume/core/fontFaces';
 import { applyTheme } from './theme.jsx';
 

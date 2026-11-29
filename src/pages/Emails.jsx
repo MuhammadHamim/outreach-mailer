@@ -29,6 +29,7 @@ import {
   useToast,
 } from "../ui.jsx";
 import ComposeModal from "../ComposeModal.jsx";
+import EmailPane from "../EmailPane.jsx";
 import ReplyComposer from "../ReplyComposer.jsx";
 import SignaturePicker from "../SignaturePicker.jsx";
 
@@ -103,7 +104,8 @@ export default function Emails() {
   const [sel, setSel] = useState(new Set()),
     [modal, setModal] = useState(null),
     [inbox, setInbox] = useState({}),
-    [syncing, setSyncing] = useState(false);
+    [syncing, setSyncing] = useState(false),
+    [active, setActive] = useState(null); // row shown in the preview pane
   const toast = useToast();
   const tz = cfg.tz;
 
@@ -208,6 +210,26 @@ export default function Emails() {
     [base, kids, cfg],
   ); // eslint-disable-line
   const filtered = !!(batch || tag || q || status || quick);
+  const open = shown.find((e) => e.id === active) || null;
+  // list keyboard navigation: arrows move the selection, Enter opens the editor, Esc closes the pane
+  useEffect(() => {
+    const k = (ev) => {
+      if (modal || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(ev.target.tagName) || ev.target.isContentEditable) return;
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        ev.preventDefault();
+        const i = shown.findIndex((e) => e.id === active),
+          n = shown[Math.min(shown.length - 1, Math.max(0, i + (ev.key === "ArrowDown" ? 1 : -1)))];
+        if (n) setActive(n.id);
+      } else if (ev.key === "Enter" && open) setModal({ type: "edit", id: open.id });
+      else if (ev.key === "Escape" && active) setActive(null);
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [modal, shown, active, open]);
+  useEffect(() => {
+    document.querySelector(".trow.active")?.scrollIntoView({ block: "nearest" });
+  }, [active]);
   const allSel = shown.length > 0 && shown.every((e) => sel.has(e.id));
   const toggle = (id) =>
     setSel((s) => {
@@ -426,118 +448,129 @@ export default function Emails() {
         </div>
       )}
 
-      <section className="card table">
-        <div className="trow thead">
-          <input
-            type="checkbox"
-            checked={allSel}
-            onChange={() =>
-              setSel(allSel ? new Set() : new Set(shown.map((e) => e.id)))
-            }
-            aria-label="Select all"
-          />
-          <span>Recipient</span>
-          <span>Subject</span>
-          <span>Attachments</span>
-          <span>Status</span>
-          <span>Send time</span>
-        </div>
-        {!emails ? (
-          <div className="spinner" />
-        ) : shown.length === 0 ? (
-          <Empty icon={<Mail size={28} />} title="No emails here">
-            {filtered
-              ? "Nothing matches these filters."
-              : "Import a sheet to create drafts."}
-            {filtered && (
-              <div style={{ marginTop: 12 }}>
-                <button className="btn" onClick={clearFilters}>
-                  Clear filters
-                </button>
+      <div className={`split ${open ? "has-pane" : ""}`}>
+        <section className="card table">
+          <div className="trow thead">
+            <input
+              type="checkbox"
+              checked={allSel}
+              onChange={() =>
+                setSel(allSel ? new Set() : new Set(shown.map((e) => e.id)))
+              }
+              aria-label="Select all"
+            />
+            <span>Recipient</span>
+            <span>Subject</span>
+            <span>Attachments</span>
+            <span>Status</span>
+            <span>Send time</span>
+          </div>
+          {!emails ? (
+            <div className="spinner" />
+          ) : shown.length === 0 ? (
+            <Empty icon={<Mail size={28} />} title="No emails here">
+              {filtered
+                ? "Nothing matches these filters."
+                : "Import a sheet to create drafts."}
+              {filtered && (
+                <div style={{ marginTop: 12 }}>
+                  <button className="btn" onClick={clearFilters}>
+                    Clear filters
+                  </button>
+                </div>
+              )}
+            </Empty>
+          ) : (
+            shown.map((e) => (
+              <div
+                key={e.id}
+                className={`trow ${sel.has(e.id) ? "sel" : ""} ${active === e.id ? "active" : ""} ${e.unread ? "unread" : ""}`}
+                onClick={() => setActive(e.id)}
+                onDoubleClick={() => setModal({ type: "edit", id: e.id })}
+              >
+                <input
+                  type="checkbox"
+                  checked={sel.has(e.id)}
+                  onClick={(ev) => ev.stopPropagation()}
+                  onChange={() => toggle(e.id)}
+                  aria-label="Select"
+                />
+                <span className="cell-main">
+                  <strong>{e.toName || e.to}</strong>
+                  <small>{e.to}</small>
+                  {(e.tags?.length > 0 || e.kind === "followup") && (
+                    <span className="tagrow">
+                      {e.kind === "followup" && (
+                        <span className="kindchip">Follow-up</span>
+                      )}
+                      {(e.tags || [])
+                        .filter(
+                          (t) => !(e.kind === "followup" && t === "Follow-up"),
+                        )
+                        .slice(0, 3)
+                        .map((t) => (
+                          <TagChip key={t} t={t} />
+                        ))}
+                      {(e.tags || []).length > 3 && (
+                        <span className="muted small">+{e.tags.length - 3}</span>
+                      )}
+                    </span>
+                  )}
+                </span>
+                <span className="cell-sub">{e.subject}</span>
+                <span className="cell-att">
+                  {e.attachments?.length ? (
+                    <>
+                      <Paperclip size={14} /> {e.attachments.length}
+                    </>
+                  ) : (
+                    <span className="muted">none</span>
+                  )}
+                </span>
+                <span className="cell-status">
+                  <Badge status={e.status} />
+                  {e.replyCount > 0 && (
+                    <span
+                      className={`reply-pill ${e.unread ? "new" : ""}`}
+                      title="Replies in this conversation"
+                    >
+                      <MessageCircle size={12} /> {e.replyCount}
+                    </span>
+                  )}
+                  {isDue(e) && (
+                    <span
+                      className="due-pill"
+                      title={`No reply for ${cfg.followUpDays}+ days`}
+                    >
+                      Follow up
+                    </span>
+                  )}
+                  {e.status === "failed" && e.error && (
+                    <small className="err-line" title={e.error}>
+                      {e.error}
+                    </small>
+                  )}
+                </span>
+                <span className="cell-time">
+                  {e.status === "sent" || e.status === "replied"
+                    ? fmtTime(e.sentAt, tz)
+                    : e.sendAt
+                      ? fmtTime(e.sendAt, tz)
+                      : "-"}
+                </span>
               </div>
-            )}
-          </Empty>
-        ) : (
-          shown.map((e) => (
-            <div
-              key={e.id}
-              className={`trow ${sel.has(e.id) ? "sel" : ""} ${e.unread ? "unread" : ""}`}
-              onClick={() => setModal({ type: "edit", id: e.id })}
-            >
-              <input
-                type="checkbox"
-                checked={sel.has(e.id)}
-                onClick={(ev) => ev.stopPropagation()}
-                onChange={() => toggle(e.id)}
-                aria-label="Select"
-              />
-              <span className="cell-main">
-                <strong>{e.toName || e.to}</strong>
-                <small>{e.to}</small>
-                {(e.tags?.length > 0 || e.kind === "followup") && (
-                  <span className="tagrow">
-                    {e.kind === "followup" && (
-                      <span className="kindchip">Follow-up</span>
-                    )}
-                    {(e.tags || [])
-                      .filter(
-                        (t) => !(e.kind === "followup" && t === "Follow-up"),
-                      )
-                      .slice(0, 3)
-                      .map((t) => (
-                        <TagChip key={t} t={t} />
-                      ))}
-                    {(e.tags || []).length > 3 && (
-                      <span className="muted small">+{e.tags.length - 3}</span>
-                    )}
-                  </span>
-                )}
-              </span>
-              <span className="cell-sub">{e.subject}</span>
-              <span className="cell-att">
-                {e.attachments?.length ? (
-                  <>
-                    <Paperclip size={14} /> {e.attachments.length}
-                  </>
-                ) : (
-                  <span className="muted">none</span>
-                )}
-              </span>
-              <span className="cell-status">
-                <Badge status={e.status} />
-                {e.replyCount > 0 && (
-                  <span
-                    className={`reply-pill ${e.unread ? "new" : ""}`}
-                    title="Replies in this conversation"
-                  >
-                    <MessageCircle size={12} /> {e.replyCount}
-                  </span>
-                )}
-                {isDue(e) && (
-                  <span
-                    className="due-pill"
-                    title={`No reply for ${cfg.followUpDays}+ days`}
-                  >
-                    Follow up
-                  </span>
-                )}
-                {e.status === "failed" && e.error && (
-                  <small className="err-line" title={e.error}>
-                    {e.error}
-                  </small>
-                )}
-              </span>
-              <span className="cell-time">
-                {e.status === "sent" || e.status === "replied"
-                  ? fmtTime(e.sentAt, tz)
-                  : e.sendAt
-                    ? fmtTime(e.sendAt, tz)
-                    : "-"}
-              </span>
-            </div>
-          ))
+            ))
+          )}
+        </section>
+        {open && (
+          <EmailPane
+            email={open}
+            tz={tz}
+            onClose={() => setActive(null)}
+            onEdit={() => setModal({ type: "edit", id: open.id })}
+          />
         )}
-      </section>
+      </div>
 
       {modal?.type === "schedule" && (
         <ScheduleModal

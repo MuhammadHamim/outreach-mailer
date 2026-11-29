@@ -80,6 +80,11 @@ ipcMain.handle('desktop:printPdf', async (e, title) => {
   fs.writeFileSync(r.filePath, buf); shell.showItemInFolder(r.filePath);
   return r.filePath;
 });
+// the web UI draws its own title bar; keep the native min/max/close buttons (window-controls overlay) in the same colours
+ipcMain.handle('desktop:setTitleBar', (e, color, symbolColor) => {
+  if (process.platform === 'darwin' || !win || win.isDestroyed() || !color) return;
+  try { win.setTitleBarOverlay({ color, symbolColor: symbolColor || '#a3a3a8', height: 40 }); } catch { /* not supported */ }
+});
 ipcMain.handle('desktop:backupNow', () => backupNow());
 ipcMain.handle('desktop:chooseBackupDir', async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Choose backup folder', properties: ['openDirectory', 'createDirectory'] });
@@ -149,7 +154,8 @@ function setupPdfBridge() { // lets the editor print itself to a real text PDF (
 function createWindow() {
   setupPdfBridge();
   win = new BrowserWindow({ width: 1320, height: 860, minWidth: 420, minHeight: 600, show: false, title: 'Outreach Mailer',
-    icon: appIcon(), autoHideMenuBar: true, backgroundColor: '#1a1a1b',
+    icon: appIcon(), autoHideMenuBar: true, backgroundColor: '#111113',
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#111113', symbolColor: '#a3a3a8', height: 40 }, trafficLightPosition: { x: 16, y: 12 }, // custom title bar drawn by the web UI (see .titlebar in desktop.css)
     webPreferences: { contextIsolation: true, preload: path.join(__dirname, 'preload.cjs') } });
   win.setIcon(appIcon());
   win.once('ready-to-show', () => win.show());

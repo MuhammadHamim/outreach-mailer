@@ -22,7 +22,7 @@ export default function Documents() {
     const r = await api.del(`/api/documents/${d.id}`); toast(`Deleted${r.detached ? ` (detached from ${r.detached} emails)` : ''}`); reload();
   };
   return (
-    <div className="page">
+    <div className="page narrow">
       <header className="page-head"><div><h1>Documents</h1><p className="muted">Upload your CV, transcript and other files once, then attach them to any batch.</p></div></header>
       <div className={`drop ${drag ? 'over' : ''}`} onClick={() => input.current.click()}
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}

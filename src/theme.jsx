@@ -7,6 +7,11 @@ export const getPref = () => { try { return localStorage.getItem(KEY) || 'dark';
 export function applyTheme(pref = getPref()) {
   const dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  // desktop app: repaint the native window-control overlay (min / max / close) to match the title bar
+  requestAnimationFrame(() => {
+    const cs = getComputedStyle(document.documentElement);
+    window.desktop?.setTitleBar?.(cs.getPropertyValue('--chrome').trim(), cs.getPropertyValue('--muted').trim());
+  });
 }
 export function setPref(pref) {
   try { localStorage.setItem(KEY, pref); } catch { /* ignore */ }

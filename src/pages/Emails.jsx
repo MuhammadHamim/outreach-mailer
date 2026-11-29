@@ -35,6 +35,7 @@ import {
 } from "../ui.jsx";
 import ComposeModal from "../ComposeModal.jsx";
 import EmailPane from "../EmailPane.jsx";
+import EmailHtml from "../EmailHtml.jsx";
 import ReplyComposer from "../ReplyComposer.jsx";
 import SignaturePicker from "../SignaturePicker.jsx";
 import { LintSummary } from "../Lint.jsx";
@@ -1512,6 +1513,15 @@ function EditModal({
               onChange={(e) => set("body", e.target.value)}
             />
           </Field>
+          {email.html && (
+            <>
+              <span className="lbl">Preview with signature</span>
+              <EmailHtml id={email.id} html={email.html} className="mail-preview" />
+              {f.body !== email.body && (
+                <p className="muted small">Save to refresh this preview after editing the message.</p>
+              )}
+            </>
+          )}
           <span className="lbl">Attachments</span>
           {docs.length === 0 ? (
             <p className="muted small">No documents uploaded yet.</p>

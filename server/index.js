@@ -496,6 +496,22 @@ app.get(
   }),
 );
 
+// serves a stored signature picture (collection "images") so the app can show cid:sig-... references
+app.get(
+  "/api/images/:key",
+  wrap(async (req, res) => {
+    const key = String(req.params.key || "");
+    const img = /^sig-[a-f0-9]{16}$/.test(key) ? await db.get("images", key) : null;
+    if (!img) return res.status(404).end();
+    res.set({
+      "Content-Type": img.mime || "image/png",
+      "Cache-Control": "private, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+    });
+    res.send(Buffer.from(img.data, "base64"));
+  }),
+);
+
 const normEmail = (s) =>
   String(s || "")
     .trim()
@@ -675,6 +691,7 @@ app.post(
       subject,
       body,
       html,
+      sigHtml = "",
       attachments = [],
       tags = [],
       mode = "draft",
@@ -726,6 +743,7 @@ app.post(
       subject: String(subject).trim(),
       body: text,
       html: safeHtml,
+      sigHtml: sigHtml ? await prepareHtml(sigHtml) : "",
       attachments: Array.isArray(attachments) ? attachments : [],
       tags: normTags(tags),
       ...plan,

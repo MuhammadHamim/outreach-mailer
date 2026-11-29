@@ -118,6 +118,7 @@ export default function ComposeModal({ docs = [], onClose, onDone, initialTo = "
         subject,
         body: bodyText,
         html,
+        sigHtml: signatureHtml,
         css: sig?.css || "",
         attachments: [...attach],
         mode,

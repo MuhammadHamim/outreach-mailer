@@ -1,5 +1,6 @@
 import { CalendarClock, CornerUpLeft, Copy, Paperclip, Pencil, Tag, X } from "lucide-react";
 import { Badge, copyText, fmtTime, useToast } from "./ui.jsx";
+import EmailHtml from "./EmailHtml.jsx";
 
 // Plain-text preview of a body that may be HTML (never injects markup)
 const toText = (b = "") => (/<[a-z][\s\S]*>/i.test(b) ? new DOMParser().parseFromString(b, "text/html").body.innerText || "" : b);
@@ -68,7 +69,11 @@ export default function EmailPane({ email: e, tz, docs, onClose, onEdit, onSched
         )}
       </dl>
       {e.status === "failed" && e.error && <div className="banner warn">{e.error}</div>}
-      <div className="pane-body">{body || <span className="muted">(empty message)</span>}</div>
+      {e.html ? (
+        <EmailHtml id={e.id} html={e.html} className="pane-body" />
+      ) : (
+        <div className="pane-body">{body || <span className="muted">(empty message)</span>}</div>
+      )}
       <div className="pane-actions">
         <button className="btn primary" onClick={onEdit}>
           <Pencil size={15} /> {locked ? "Open" : "Open & edit"}

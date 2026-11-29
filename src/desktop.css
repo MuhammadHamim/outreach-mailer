@@ -788,6 +788,39 @@ a.sb-item:hover {
   font-size: 13px;
   line-height: 1.6;
 }
+/* HTML emails (with signature): real layout, light page like a mail client */
+.pane-html {
+  white-space: normal;
+  background: #fff;
+  color: #1e293b;
+}
+.pane-html img {
+  max-width: 100%;
+}
+.pane-html table {
+  border-collapse: collapse;
+}
+/* Render stored HTML with its original layout while fitting wide signatures to the pane. */
+.email-html {
+  background: #fff;
+  color: #1e293b;
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-x: hidden;
+}
+.email-html img {
+  max-width: none;
+}
+.email-html.pane-body {
+  white-space: normal;
+}
+.email-html.mail-preview {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
 .pane-actions {
   display: flex;
   align-items: center;

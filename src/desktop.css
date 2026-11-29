@@ -819,7 +819,17 @@ a.sb-item:hover {
   max-width: none;
 }
 .email-html.pane-body {
+  background: transparent;
+  color: inherit;
   white-space: normal;
+}
+.email-html.pane-body .eh-sigwrap {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  color: #1e293b;
 }
 .email-html.mail-preview {
   border: 1px solid var(--border);

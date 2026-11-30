@@ -75,3 +75,8 @@ body { background: #f5f5f5; color: #1e1e1e; font-family: var(--font-sans); }
 .inline-url::placeholder { color: #6b7280; opacity: 1; }
 html.dark .inline-url { border-color: #64748b; background: #1e293b; color: #f1f5f9; color-scheme: dark; }
 html.dark .inline-url::placeholder { color: #94a3b8; }
+.ed-head { min-height: 40px; }
+.is-desktop .ed-head { -webkit-app-region: drag; user-select: none; }
+.is-desktop .ed-head :is(button, input, select, textarea, a, label, [role="menu"]) { -webkit-app-region: no-drag; }
+.is-desktop:not([data-platform="darwin"]) .ed-head { padding-right: 150px; }
+.is-desktop[data-platform="darwin"] .ed-head { padding-left: 84px; }

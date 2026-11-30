@@ -6,6 +6,8 @@ import { api } from "../api.js";
 import { Field, useLoad, useToast } from "../ui.jsx";
 import DuplicatesPanel from "../DuplicatesPanel.jsx";
 import SignaturePicker from "../SignaturePicker";
+import SubjectPicker from "../SubjectPicker.jsx";
+import { fillSubject } from "../subjectLibrary.js";
 const guess = (headers, re) => headers.find((h) => re.test(h)) || "";
 const NONE = "";
 
@@ -126,7 +128,9 @@ export default function ImportPage() {
           ? r[m.body] || ""
           : template.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, k) => r[k] ?? "");
       let subject =
-        subjectMode === "column" ? r[m.subject] || "" : fixedSubject;
+        subjectMode === "column"
+          ? r[m.subject] || ""
+          : fillSubject(fixedSubject, { to: (r[m.email] || "").trim(), toName: r[m.name] || "" });
       const first = body.split("\n")[0];
       if (/^subject:/i.test(first.trim())) {
         if (subjectMode === "draft")
@@ -308,12 +312,7 @@ export default function ImportPage() {
               </button>
             ))}
           </div>
-          {subjectMode === "fixed" && (
-            <input
-              value={fixedSubject}
-              onChange={(e) => setFixedSubject(e.target.value)}
-            />
-          )}
+          {subjectMode === "fixed" && (<SubjectPicker value={fixedSubject} onChange={setFixedSubject} />)}
           {subjectMode === "column" && (
             <Select
               value={m.subject}

@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Search, MessageCircle, CornerUpLeft, RotateCcw, ExternalLink, CalendarClock, StickyNote, PenLine, EyeOff,
-  GripVertical, ChevronLeft, ChevronRight, Pencil, Trash2, Plus, LayoutTemplate,
+  GripVertical, ChevronLeft, ChevronRight, Pencil, Trash2, Plus, LayoutTemplate, Eye,
 } from "lucide-react";
 import { api } from "../api.js";
 import { Empty, useToast } from "../ui.jsx";
 import { CategoryChip } from "../Insights.jsx";
 import PersonModal from "../PersonModal.jsx";
 import { DeadlineChip, DeadlinesModal } from "../Deadlines.jsx";
+import { EditModal } from "./Emails.jsx";
 
 const DAY = 86400000;
 const ago = (ms) => {
@@ -55,8 +56,12 @@ export default function Pipeline() {
     [edit, setEdit] = useState(""),
     [adding, setAdding] = useState(false),
     [person, setPerson] = useState(null),
-    [dlOpen, setDlOpen] = useState(false);
+    [dlOpen, setDlOpen] = useState(false),
+    [view, setView] = useState(null);
   const toast = useToast();
+  const nav = useNavigate();
+  const clickTimer = useRef(null);
+  useEffect(() => () => clearTimeout(clickTimer.current), []);
   const dataRef = useRef(null);
   dataRef.current = data;
 
@@ -68,11 +73,11 @@ export default function Pipeline() {
   useEffect(() => {
     load();
     const t = setInterval(
-      () => document.visibilityState === "visible" && !dragId && !dragCol && !resizing && !edit && !adding && !person && !dlOpen && load(true),
+      () => document.visibilityState === "visible" && !dragId && !dragCol && !resizing && !edit && !adding && !person && !dlOpen && !view && load(true),
       10000,
     );
     return () => clearInterval(t);
-  }, [dragId, dragCol, resizing, edit, adding, person, dlOpen]); // eslint-disable-line
+  }, [dragId, dragCol, resizing, edit, adding, person, dlOpen, view]); // eslint-disable-line
 
   // save the board layout (stage names, order, widths, custom stages, card order) and show it at once
   const persist = (stages, cardOrder) => {
@@ -190,6 +195,18 @@ export default function Pipeline() {
     await persist(stagesNow(), co);
     if (card && card.stage !== stageId) move(id, stageId);
   };
+  const openEmail = async (id) => {
+    try {
+      const [t, docs, cfg] = await Promise.all([
+        api.get(`/api/emails/${id}/thread`), api.get("/api/documents"), api.get("/api/settings"),
+      ]);
+      setView({ email: t.email, docs, cfg });
+    } catch (e) { toast(e.message, "err"); }
+  };
+  const refreshView = (id) =>
+    api.get(`/api/emails/${id}/thread`)
+      .then((t) => setView((v) => (v ? { ...v, email: t.email } : v))).catch(() => {});
+
   const skip = async (p) => {
     try {
       await api.patch(`/api/professors/${p.id}`, { status: "skip" });
@@ -468,7 +485,15 @@ export default function Pipeline() {
                       setOver("");
                       setOverCard("");
                     }}
-                    onClick={() => setPerson({ address: c.to, name: c.toName, sub: c.subject })}
+                    onClick={() => {
+                      clearTimeout(clickTimer.current);
+                      clickTimer.current = setTimeout(() => setPerson({ address: c.to, name: c.toName, sub: c.subject }), 220);
+                    }}
+                    onDoubleClick={(e) => {
+                      if (e.target.closest("a,button,select,input")) return;
+                      clearTimeout(clickTimer.current);
+                      openEmail(c.id);
+                    }}
                     onDragStart={(e) => {
                       e.dataTransfer.setData("text/plain", c.id);
                       e.dataTransfer.effectAllowed = "move";
@@ -482,9 +507,13 @@ export default function Pipeline() {
                   >
                     <div className="bcard-top">
                       <strong title={c.to}>{c.toName || c.to}</strong>
-                      <Link to={`/emails?focus=${c.id}`} className="icon-btn" title="Open conversation" aria-label="Open conversation" onClick={stop}>
-                        <ExternalLink size={14} />
-                      </Link>
+                      <span className="bcard-icons">
+                        <button className="icon-btn" title="View the email (or double-click the card)" aria-label="View email"
+                          onClick={(e) => { stop(e); openEmail(c.id); }}><Eye size={14} /></button>
+                        <Link to={`/emails?focus=${c.id}`} className="icon-btn" title="Open conversation" aria-label="Open conversation" onClick={stop}>
+                          <ExternalLink size={14} />
+                        </Link>
+                      </span>
                     </div>
                     <div className="muted small bc-sub" title={c.subject}>
                       {c.subject}
@@ -563,6 +592,13 @@ export default function Pipeline() {
 
       {person && <PersonModal {...person} onClose={() => setPerson(null)} onChanged={() => load(true)} />}
       {dlOpen && <DeadlinesModal onClose={() => setDlOpen(false)} onChanged={() => load(true)} />}
+      {view && (
+        <EditModal email={view.email} docs={view.docs} tz={view.cfg.tz} cfg={view.cfg}
+          onClose={() => setView(null)}
+          onChanged={() => { load(true); refreshView(view.email.id); }}
+          onDone={(m) => { toast(m); setView(null); load(true); }}
+          onFollowUp={(id) => nav(`/emails?followup=${id}`)} />
+      )}
     </div>
   );
 }

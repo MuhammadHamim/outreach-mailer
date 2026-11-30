@@ -14,8 +14,17 @@ try { if (!localStorage.getItem('rm_theme')) localStorage.setItem('rm_theme', 'd
 applyTheme(getTheme())
 
 // Desktop app: "Download PDF" opens a Save dialog and writes a real (vector) PDF instead of the system print dialog.
-const desk = (window as unknown as { desktop?: { printPdf?: (title: string) => Promise<unknown> } }).desktop
+type Desk = { platform?: string; printPdf?: (title: string) => Promise<unknown>; setTitleBar?: (color: string, symbolColor?: string) => Promise<unknown> }
+const desk = (window as unknown as { desktop?: Desk }).desktop
 if (desk?.printPdf) window.print = () => { desk.printPdf!(document.title).catch(() => {}) }
+const root = document.documentElement
+if (desk) root.classList.add('is-desktop')
+root.dataset.platform = desk?.platform || (/Mac/.test(navigator.platform) ? 'darwin' : /Win/.test(navigator.platform) ? 'win32' : 'linux')
+if (desk?.setTitleBar) {
+  const paintTitleBar = () => { const dark = root.classList.contains('dark'); desk.setTitleBar!(dark ? '#0f172a' : '#ffffff', dark ? '#e2e8f0' : '#444444').catch(() => {}) }
+  paintTitleBar()
+  new MutationObserver(paintTitleBar).observe(root, { attributes: true, attributeFilter: ['class'] })
+}
 
 const back = () => { location.href = '/resumes' }
 

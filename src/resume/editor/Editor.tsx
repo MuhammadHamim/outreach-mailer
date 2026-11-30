@@ -80,30 +80,38 @@ export function Editor({ user, init, onBack }: { user: api.User; init: Rec; onBa
   }
   const undo = () => doc.undo() && dz.api.pick(null), redo = () => doc.redo() && dz.api.pick(null)
   const layers = <LayersPanel d={d} api={dz.api} />, inspector = <Inspector d={d} api={dz.api} z={zoom.z} />
+  const pdf = (
+    <button className={pri + ' !h-8 !gap-1.5 !px-3 !text-xs'} disabled={busy} onClick={() => exportPdf(true)} title="Save the resume as a PDF">
+      <Icon n="download" size={14} />{busy ? 'Preparing…' : <><span className="hidden sm:inline">Download&nbsp;</span>PDF</>}
+    </button>
+  )
+  const seg = (on: boolean, blue = false) => 'inline-flex h-7 items-center gap-1 rounded px-2.5 transition ' + (on ? (blue ? 'bg-[#0d99ff] text-white shadow-sm' : 'bg-white text-slate-900 shadow-sm') : 'text-slate-600 hover:text-slate-900')
   return (
     <div className="flex h-dvh flex-col bg-slate-50 print:block print:h-auto print:bg-white">
-      <header className="border-b border-slate-200 bg-white px-2 py-1.5 print:hidden">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <IconBtn n="chevron" title="Back to My Resumes" aria-label="Back" onClick={async () => { if (!doc.saved) await doc.flush(); onBack() }} style={{ transform: 'rotate(90deg)' }} />
-          <IconBtn n="undo" title="Undo (Ctrl+Z)" disabled={!doc.canUndo} onClick={undo} /><IconBtn n="redo" title="Redo (Ctrl+Shift+Z)" disabled={!doc.canRedo} onClick={redo} />
+      <header className="ed-head relative z-40 border-b border-slate-200 bg-white px-3 py-2 print:hidden">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-0.5">
+            <IconBtn n="chevron" title="Back to My Resumes" aria-label="Back" onClick={async () => { if (!doc.saved) await doc.flush(); onBack() }} style={{ transform: 'rotate(90deg)' }} />
+            <IconBtn n="undo" title="Undo (Ctrl+Z)" disabled={!doc.canUndo} onClick={undo} /><IconBtn n="redo" title="Redo (Ctrl+Shift+Z)" disabled={!doc.canRedo} onClick={redo} />
+          </div>
           <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800 lg:hidden">{rec.name}</span>
           <span className="lg:hidden">{status}</span>
-          <button className={'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition ' + (design ? 'bg-[#0d99ff] text-white' : 'bg-slate-100 text-slate-800 hover:bg-slate-200')} onClick={() => dz.setDesign(!design)} title="Design mode: edit visually like Figma"><Icon n="move" size={14} />Design</button>
+          <div role="group" aria-label="Editing mode" className="inline-flex h-8 items-center rounded-md bg-slate-100 p-0.5 text-xs font-semibold">
+            <button aria-pressed={!design} className={seg(!design)} onClick={() => dz.setDesign(false)} title="Edit the content in the form">Content</button>
+            <button aria-pressed={design} className={seg(design, true)} onClick={() => dz.setDesign(true)} title="Design mode: edit visually like Figma"><Icon n="move" size={13} />Design</button>
+          </div>
           {!design && <button className={sec + ' !h-8 !px-2.5 !text-xs lg:hidden'} onClick={() => setTab(tab === 'edit' ? 'preview' : 'edit')}>{tab === 'edit' ? 'Preview' : 'Edit'}</button>}
           <button className={sec + ' !h-8 !px-2.5 !text-xs lg:hidden'} aria-label="Toggle toolbar" aria-expanded={bar} onClick={() => setBar(!bar)}>{bar ? '✕' : '☰'}</button>
+          <span className="lg:hidden">{pdf}</span>
           <div className={`${bar ? 'flex' : 'hidden'} w-full flex-col gap-2 lg:flex lg:w-auto lg:flex-1 lg:flex-row lg:items-center`}>
             <input className={inp + ' !h-8 !text-xs lg:max-w-48'} value={rec.name} onChange={(e) => doc.patch((r) => ({ ...r, name: e.target.value }))} aria-label="Resume name" />
             <select className={inp + ' !h-8 !text-xs lg:max-w-56'} value={rec.template} onChange={(e) => doc.patch((r) => ({ ...r, template: e.target.value }))}>{Object.entries(TEMPLATES).map(([k, t]) => <option key={k} value={k}>{t.name}</option>)}</select>
             <span className="hidden lg:inline">{status}</span>
             <div className="flex flex-wrap items-center gap-1.5 lg:ml-auto">
               <ThemeBtn />
-              <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5" role="group" aria-label="Resume JSON">
-                <button className={sec + ' !h-7 !px-2 !text-xs !border-0 !bg-transparent hover:!bg-white'} onClick={copyJson} title="Copy this resume as JSON"><Icon n="copy" size={14} />&nbsp;Copy JSON</button>
-                <button className={sec + ' !h-7 !px-2 !text-xs !border-0 !bg-transparent hover:!bg-white'} onClick={pasteJson} title="Replace this resume with the JSON in your clipboard"><Icon n="page" size={14} />&nbsp;Paste JSON</button>
-                <button className={sec + ' !h-7 !px-2 !text-xs !border-0 !bg-transparent hover:!bg-white'} onClick={() => setJson(true)} title="Read, edit or paste JSON in a window"><Icon n="code" size={14} />&nbsp;JSON</button>
-              </div>
+              <JsonMenu onCopy={copyJson} onPaste={pasteJson} onOpen={() => setJson(true)} />
               {window.self === window.top && <button className={sec + ' !h-8 !px-2.5 !text-xs'} disabled={busy} onClick={() => exportPdf(false)} title="Direct file download (pages as images)">PDF file</button>}
-              <button className={pri + ' !h-8 !px-3 !text-xs'} disabled={busy} onClick={() => exportPdf(true)}>{busy ? 'Preparing…' : 'Download PDF'}</button>
+              <span className="hidden lg:inline-flex">{pdf}</span>
             </div>
           </div>
         </div>
@@ -134,6 +142,31 @@ export function Editor({ user, init, onBack }: { user: api.User; init: Rec; onBa
       {menu && <ContextMenu x={menu.x} y={menu.y} api={dz.api} onClose={() => setMenu(null)} />}
       {json && <JsonModal data={d} tpl={rec.template} onClose={() => setJson(false)}
         onApply={applyJson} />}
+    </div>
+  )
+}
+
+function JsonMenu({ onCopy, onPaste, onOpen }: { onCopy: () => void; onPaste: () => void; onOpen: () => void }) {
+  const [open, setOpen] = useState(false), ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    addEventListener('mousedown', down); addEventListener('keydown', key)
+    return () => { removeEventListener('mousedown', down); removeEventListener('keydown', key) }
+  }, [open])
+  const item = 'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-100'
+  const run = (f: () => void) => () => { setOpen(false); f() }
+  return (
+    <div ref={ref} className="relative">
+      <button className={sec + ' !h-8 !gap-1 !px-2.5 !text-xs'} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title="Copy, paste or edit this resume as JSON"><Icon n="code" size={14} />JSON<Icon n="chevron" size={12} /></button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full z-50 mt-1 w-56 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+          <button role="menuitem" className={item} onClick={run(onCopy)}><Icon n="copy" size={14} />Copy resume as JSON</button>
+          <button role="menuitem" className={item} onClick={run(onPaste)}><Icon n="page" size={14} />Paste JSON from clipboard</button>
+          <button role="menuitem" className={item} onClick={run(onOpen)}><Icon n="code" size={14} />Open JSON editor…</button>
+        </div>
+      )}
     </div>
   )
 }

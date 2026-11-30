@@ -106,3 +106,13 @@ kbd { font: 600 11px ui-monospace, monospace; padding: 1px 6px; border: 1px soli
   .sm-grid { grid-template-columns: 1fr; }
   .sm-lib { border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 12px; }
 }
+.subj-pick { display: flex; align-items: center; gap: 8px; }
+.subj-pick input { flex: 1; min-width: 0; }
+.subj-pick select { flex: none; width: 190px; max-width: 40%; }
+.subj-pick .btn { flex: none; white-space: nowrap; }
+.bcard-icons { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+@media (max-width: 560px) {
+  .subj-pick { flex-wrap: wrap; }
+  .subj-pick input { flex-basis: 100%; }
+  .subj-pick select { flex: 1; width: auto; max-width: none; }
+}

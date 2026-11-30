@@ -154,6 +154,13 @@ export default function Emails() {
   const [help, setHelp] = useState(false),
     [sort, setSort] = useState("");
 
+  useEffect(() => {
+    const f = new URLSearchParams(window.location.search).get("followup");
+    if (!f) return;
+    setModal({ type: "followup", only: [f] });
+    clearQuery();
+  }, []);
+
   const load = async (silent) => {
     try {
       const [e, d, b, s, ib] = await Promise.all([
@@ -1424,7 +1431,7 @@ function Thread({ email, tz, onFollowUp, onChanged, docs = [] }) {
   );
 }
 
-function EditModal({
+export function EditModal({
   email,
   docs,
   tz,

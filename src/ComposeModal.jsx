@@ -5,6 +5,8 @@ import { Field, Modal, useToast } from "./ui";
 import RichEditor from "./RichEditor"; // NEW
 import SignaturePicker from "./SignaturePicker"; // NEW
 import { LintIssues } from "./Lint"; // pre-send check
+import SubjectPicker from "./SubjectPicker";
+import { fillSubject } from "./subjectLibrary";
 
 const pad = (n) => String(n).padStart(2, "0");
 const localInput = (d) =>
@@ -129,7 +131,7 @@ export default function ComposeModal({
       await api.post("/api/emails", {
         to,
         toName,
-        subject,
+        subject: fillSubject(subject, { to, toName }),
         body: bodyText,
         html,
         sigHtml: signatureHtml,
@@ -219,7 +221,7 @@ export default function ComposeModal({
           </div>
         ))}
       <Field label="Subject *">
-        <input value={subject} onChange={(e) => setSubject(e.target.value)} />
+        <SubjectPicker value={subject} onChange={setSubject} />
       </Field>
 
       {/* CHANGED: textarea -> rich editor */}

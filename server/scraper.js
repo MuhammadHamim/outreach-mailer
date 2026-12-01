@@ -452,6 +452,8 @@ export function findNext($, pageUrl) {
   return nxt ? take(nxt.href) : null;
 }
 
+import { rescue, getInline } from "./hubs.js";
+
 export async function discover(input, { selector = "", pages = 1, render = "auto", assist = true } = {}) {
   const list = [
     ...new Set((Array.isArray(input) ? input : String(input || "").split(/\s+/)).map((x) => String(x).trim()).filter(Boolean)),
@@ -494,11 +496,35 @@ export async function discover(input, { selector = "", pages = 1, render = "auto
         if (cls.kind === "unknown") {
           cands = findCandidates(cls.$, page.url, { selector });
           if (!cands.length) {
+            // An index of schools / departments, or a list that opens by clicking: dig through its links, and if that
+            // finds nothing let the person open the list in the browser window and press Continue.
+            const found = await rescue(
+              { page, cls, start, mode, selector, assist, limit, add },
+              {
+                loadParsed,
+                classify,
+                findCandidates,
+                findNext,
+                extractCards,
+                assertPublic,
+                cheerio,
+                baseDomain,
+                skipExt: SKIP_EXT,
+                manual: (u, message) => renderInteractive(u, { guard: assertPublic, isBlocked: detectBlock, manual: message }),
+              },
+            );
+            if (found.count) {
+              src.kind = "directory";
+              src.count = found.count;
+              src.pages = 1 + found.pages;
+              src.pageUrls = [page.url, ...found.pageUrls];
+              continue;
+            }
             src.error =
-              page.renderError ||
-              (mode === "never"
-                ? "No professors recognised on this page. Try “Render JavaScript: Auto”."
-                : "No professors or profile links recognised on this page.");
+              (page.renderError ||
+                (mode === "never"
+                  ? "No professors recognised on this page. Try “Render JavaScript: Auto”."
+                  : "No professors or profile links recognised on this page.")) + (found.note ? ` ${found.note}` : "");
             continue;
           }
         }
@@ -1121,7 +1147,9 @@ export function startJob({ urls, sourceUrl = "", sourceTitle = "", render = "aut
         const mode = it.render && mode0 !== "never" ? "always" : mode0;
         const opts = { hintName: it.name, sourceTitle: it.sourceTitle };
         let p;
-        if (it.card !== null) {
+        const pre = getInline(it.key); // read from a page you clicked through: there is no page to open again
+        if (pre) p = pre;
+        else if (it.card !== null) {
           p = (await cardsFor(it, mode)).find((c) => c.i === it.card);
           if (!p) throw new Error("This entry was no longer found on the list page");
         } else {

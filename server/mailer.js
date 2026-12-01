@@ -274,6 +274,16 @@ async function inlineImages(html) {
   return out;
 }
 
+// Providers (QQ, 163, university servers...) reject some messages with a 550/554 content-filter reply,
+// e.g. "550 The mail may contain inappropriate words or content". That is the *message structure*
+// (HTML signature, inline images, many links) being scored as spam, not the words themselves.
+const CONTENT_REJECT =
+  /inappropriate|content (?:denied|rejected|blocked)|spam|junk|DT:SPM|illegal content/i;
+const isContentReject = (e) =>
+  [550, 554].includes(Number(e?.responseCode)) &&
+  CONTENT_REJECT.test(String(e?.response || e?.message || ""));
+const stripImages = (h) => String(h || "").replace(/<img\b[^>]*>/gi, "");
+
 export async function sendEmail({
   to,
   subject,
@@ -295,30 +305,48 @@ export async function sendEmail({
     files.push({ filename: meta.name, content: buffer });
   }
   const inline = html ? await inlineImages(html) : [];
-  try {
-    const info = await getTransport(a).sendMail({
-      from: { name: a.name, address: a.email || "test@example.com" },
-      to,
-      subject,
-      text: body,
-      ...(html ? { html } : {}),
-      attachments: [...files, ...inline],
-      ...(a.replyTo ? { replyTo: a.replyTo } : {}),
-      ...(inReplyTo ? { inReplyTo, references: references || inReplyTo } : {}),
-    });
-    if (mailMode === "dry")
-      console.log(
-        `[dry-run] would send to ${to} | ${subject} | ${files.length} attachment(s)`,
-      );
-    health.set(a.id, { ok: true, at: Date.now(), message: "Last send OK" });
-    bump(a.id).catch(() => {});
-    return info.messageId;
-  } catch (e) {
-    const message = explainError(e, a.provider);
-    if (AUTH_OR_NET.has(e.code))
-      health.set(a.id, { ok: false, at: Date.now(), message }); // a bad recipient shouldn't mark the account as broken
-    throw new Error(message);
+  // Attempt 1 = exactly as written. If the server's content filter rejects it, retry with a lighter
+  // version (no signature images, then plain text) instead of failing the email.
+  const tries = [{ label: "as written", html, extra: inline }];
+  if (html) {
+    const lite = stripImages(html);
+    if (lite !== html) tries.push({ label: "without images", html: lite, extra: [] });
+    tries.push({ label: "plain text only", html: "", extra: [] });
   }
+  let lastErr;
+  for (const [i, t] of tries.entries()) {
+    try {
+      const info = await getTransport(a).sendMail({
+        from: { name: a.name, address: a.email || "test@example.com" },
+        to,
+        subject,
+        text: body,
+        ...(t.html ? { html: t.html } : {}),
+        attachments: [...files, ...t.extra],
+        ...(a.replyTo ? { replyTo: a.replyTo } : {}),
+        ...(inReplyTo ? { inReplyTo, references: references || inReplyTo } : {}),
+      });
+      if (mailMode === "dry")
+        console.log(
+          `[dry-run] would send to ${to} | ${subject} | ${files.length} attachment(s)`,
+        );
+      if (i)
+        console.warn(`[send] ${to}: content filter rejected the full email, delivered ${t.label}`);
+      health.set(a.id, { ok: true, at: Date.now(), message: "Last send OK" });
+      bump(a.id).catch(() => {});
+      return info.messageId;
+    } catch (e) {
+      lastErr = e;
+      console.warn(
+        `[send] ${to} attempt ${i + 1}/${tries.length} (${t.label}) failed: ${e.responseCode || e.code || ""} ${String(e.response || e.message).slice(0, 200)}`,
+      );
+      if (!isContentReject(e)) break;
+    }
+  }
+  const message = explainError(lastErr, a.provider);
+  if (AUTH_OR_NET.has(lastErr.code))
+    health.set(a.id, { ok: false, at: Date.now(), message }); // a bad recipient shouldn't mark the account as broken
+  throw new Error(message);
 }
 
 export async function smtpCheck(accountId) {

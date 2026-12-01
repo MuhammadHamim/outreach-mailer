@@ -314,9 +314,88 @@ const CHALLENGE_TITLE = /^(just a moment|attention required|checking|verifying|o
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const GONE = "The browser window was closed before the check was finished.";
 
+// Single-page sites show a different list when a campus / school button is clicked, without changing the address.
+// Opens the page in the background browser, then clicks those buttons one by one and hands the page to
+// onSnapshot({ html, url, label }) as loaded and after every click. Real links are left alone (the crawler follows them).
+const PICK_CLICKABLES = () => {
+  const HUB =
+    /school|college|institute|department|academy|faculty|campus|cent(?:er|re)|laborator|学院|学部|书院|研究院|研究所|中心|校区|校本部|地方研究院|(?:系|部)$/i;
+  const flat = (e) => (e.innerText || "").replace(/\s+/g, " ").trim();
+  const seen = new Set();
+  const out = [];
+  const els = document.querySelectorAll("a, li, button, span, div, p, dt, dd, td, h3, h4, [role=tab], [role=button], [role=treeitem], [onclick]");
+  for (const e of els) {
+    const href = e.tagName === "A" ? (e.getAttribute("href") || "").trim() : "";
+    if (href && !/^(#|javascript:)/i.test(href)) continue;
+    const t = flat(e);
+    if (t.length < 2 || t.length > 80 || !HUB.test(t) || seen.has(t)) continue;
+    const r = e.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    const role = e.getAttribute("role") || "";
+    const clicky =
+      ["A", "BUTTON", "LI"].includes(e.tagName) || e.hasAttribute("onclick") || /^(tab|button|treeitem)$/.test(role) || getComputedStyle(e).cursor === "pointer";
+    if (!clicky) continue;
+    if ([...e.children].some((c) => flat(c) === t)) continue; // keep the innermost element with this text
+    seen.add(t);
+    out.push(t);
+  }
+  return out;
+};
+
+export async function renderClickThrough(url, { guard, onSnapshot, maxClicks = 60, budgetMs = 4 * 60_000 }) {
+  await acquire();
+  let ctx;
+  try {
+    const browser = await getBrowser();
+    ctx = await browser.newContext({ userAgent: UA, locale: "en-US", serviceWorkers: "block", acceptDownloads: false });
+    await ctx.route("**/*", async (route) => {
+      const req = route.request();
+      if (["image", "media", "font"].includes(req.resourceType())) return route.abort();
+      if (/^(data|blob|about):/i.test(req.url())) return route.continue();
+      try {
+        await guard(req.url());
+      } catch {
+        return route.abort();
+      }
+      return route.continue();
+    });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(15_000);
+    const settle = async () => {
+      await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
+      await page.waitForTimeout(600);
+    };
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25_000 });
+    await settle();
+    await onSnapshot({ html: await page.content(), url: page.url(), label: "" });
+    const done = new Set();
+    const deadline = Date.now() + budgetMs;
+    for (let n = 0; n < maxClicks && Date.now() < deadline; n++) {
+      const next = (await page.evaluate(PICK_CLICKABLES).catch(() => [])).find((t) => !done.has(t));
+      if (!next) break;
+      done.add(next);
+      try {
+        await page.getByText(next, { exact: true }).first().click({ timeout: 3_000 });
+      } catch {
+        continue; // not clickable after all
+      }
+      await settle();
+      await guard(page.url());
+      await onSnapshot({ html: await page.content(), url: page.url(), label: next });
+      if (!sameTarget(page.url(), url)) {
+        await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25_000 }).catch(() => {}); // the click left the page: come back
+        await settle();
+      }
+    }
+  } finally {
+    await ctx?.close().catch(() => {});
+    release();
+  }
+}
+
 // Opens the page in a VISIBLE, normal Chrome window. If the site shows a captcha / "verify you are human" / login page
 // (`isBlocked(html)` is true), the app waits while you finish it in that window, then carries on automatically.
-export async function renderInteractive(url, { guard, isBlocked, scroll = true }) {
+export async function renderInteractive(url, { guard, isBlocked, scroll = true, manual = "" }) {
   await acquire();
   let ch, tab;
   try {
@@ -385,7 +464,7 @@ export async function renderInteractive(url, { guard, isBlocked, scroll = true }
     // 1) give the page a few seconds: with a valid saved cookie there is nothing to do and no banner
     let res = null;
     const quick = Date.now() + 8_000;
-    while (Date.now() < quick) {
+    while (!manual && Date.now() < quick) {
       const r = await look(false);
       if (r.res) {
         res = r.res;
@@ -400,12 +479,17 @@ export async function renderInteractive(url, { guard, isBlocked, scroll = true }
       let mine = null;
       const how = await gate(host, async () => {
         verifyChoice = null;
-        verifyState = { host, url, since: Date.now() };
+        verifyState = { host, url, since: Date.now(), ...(manual ? { manual: true, message: manual } : {}) };
         try {
           const deadline = Date.now() + VERIFY_TIMEOUT_MS;
           for (;;) {
             if (verifyChoice === "cancel") throw new Error("Verification was cancelled.");
             if (Date.now() > deadline) throw new Error("The check was not finished within 5 minutes.");
+            if (manual && verifyChoice !== "continue") {
+              await info(); // throws if the browser window was closed
+              await sleep(1_000);
+              continue; // the person is browsing: read the page only when they press Continue
+            }
             const r = await look(verifyChoice === "continue");
             if (r.res) {
               mine = r.res;

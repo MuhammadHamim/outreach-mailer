@@ -185,5 +185,7 @@ export function explainError(err, providerId) {
   if (['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'ENOTFOUND', 'ECONNREFUSED', 'EDNS'].includes(code) || /timed? ?out|ENOTFOUND|ECONNREFUSED|getaddrinfo/i.test(raw))
     return `Cannot reach the ${p.name} server. Check your internet, firewall or VPN.${p.id === 'gmail' || p.id === 'outlook' || p.id === 'm365' ? ' In mainland China this server may be blocked: QQ Mail is the simplest alternative.' : ''}`;
   if (/quota|limit exceeded|too many/i.test(raw)) return `${p.name} says the daily sending limit was reached. Wait a day or lower the “Daily send cap” in Settings.`;
+  if (/inappropriate|content (denied|rejected|blocked)|DT:SPM|spam|junk/i.test(raw))
+    return `${p.name} or the recipient's server blocked this message as spam: ${raw.slice(0, 160)}. Tips: shorten the signature, remove icon images, keep links to 3 or fewer, and avoid sending identical text to many people in a row.`;
   return raw.slice(0, 240) || 'Sending failed';
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
   CalendarClock,
@@ -1245,11 +1245,94 @@ function TagModal({ rows, all, onClose, onApply }) {
 
 const FOLLOW_TXT =
   "Dear Professor,\n\nI hope you are doing well. I am following up on my previous email below, in case it was missed. I would be very grateful if you could let me know whether you are able to supervise my bachelor thesis.\n\nThank you very much for your time.\n\nBest regards,\nMuhammad Hamim";
+const FALLBACK_PLACEHOLDERS = [
+  { key: "name", label: "Name" },
+  { key: "university", label: "University" },
+  { key: "subject", label: "Subject" },
+  { key: "email", label: "Email" },
+  { key: "date", label: "Date sent" },
+  { key: "days", label: "Days ago" },
+];
 function FollowUpModal({ rows, docs, onClose, onCreate }) {
+  const toast = useToast();
   const [body, setBody] = useState(FOLLOW_TXT),
     [quote, setQuote] = useState(true),
     [att, setAtt] = useState(new Set()),
     [sig, setSig] = useState(null);
+  // saved follow-up messages
+  const [tpls, setTpls] = useState([]),
+    [tplId, setTplId] = useState(""),
+    [newName, setNewName] = useState(""),
+    [phs, setPhs] = useState(FALLBACK_PLACEHOLDERS);
+  const area = useRef(null);
+  const loadTpls = () =>
+    api
+      .get("/api/followup-templates")
+      .then((r) => {
+        setTpls(r.items || []);
+        if (r.placeholders?.length) setPhs(r.placeholders);
+      })
+      .catch(() => {});
+  useEffect(() => {
+    loadTpls();
+  }, []); // eslint-disable-line
+  const pick = (id) => {
+    setTplId(id);
+    const t = tpls.find((x) => x.id === id);
+    if (t) setBody(t.text);
+  };
+  const saveNew = async () => {
+    try {
+      const t = await api.post("/api/followup-templates", {
+        name: newName,
+        text: body,
+      });
+      await loadTpls();
+      setTplId(t.id);
+      setNewName("");
+      toast("Template saved");
+    } catch (e) {
+      toast(e.message, "err");
+    }
+  };
+  const updateTpl = async () => {
+    const cur = tpls.find((x) => x.id === tplId);
+    if (!cur) return;
+    try {
+      await api.post("/api/followup-templates", {
+        id: cur.id,
+        name: cur.name,
+        text: body,
+      });
+      await loadTpls();
+      toast("Template updated");
+    } catch (e) {
+      toast(e.message, "err");
+    }
+  };
+  const delTpl = async () => {
+    try {
+      await api.del(`/api/followup-templates/${tplId}`);
+      setTplId("");
+      await loadTpls();
+      toast("Template deleted");
+    } catch (e) {
+      toast(e.message, "err");
+    }
+  };
+  // put {{placeholder}} where the cursor is
+  const insert = (key) => {
+    const tok = `{{${key}}}`,
+      el = area.current;
+    if (!el) return setBody((b) => b + tok);
+    const s = el.selectionStart ?? body.length,
+      e = el.selectionEnd ?? s;
+    setBody(body.slice(0, s) + tok + body.slice(e));
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(s + tok.length, s + tok.length);
+    });
+  };
   return (
     <Modal
       title={`Follow up with ${rows.length} ${rows.length === 1 ? "person" : "people"}`}
@@ -1284,13 +1367,77 @@ function FollowUpModal({ rows, docs, onClose, onCreate }) {
         them like any other email. Use <code>{"{{name}}"}</code> for the
         person's name.
       </p>
-      <Field label="Follow-up message">
+      <Field label="Saved follow-ups">
+        <div className="sig-head">
+          <select value={tplId} onChange={(e) => pick(e.target.value)}>
+            <option value="">Write my own (not saved)</option>
+            {tpls.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="btn"
+            disabled={!tplId}
+            onClick={updateTpl}
+            title="Save the text below into the selected template"
+          >
+            Update
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={!tplId}
+            onClick={delTpl}
+            title="Delete the selected template"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      </Field>
+      <Field
+        label="Follow-up message"
+        hint="Click a placeholder to insert it where your cursor is. Each person's own details are filled in when the drafts are created."
+      >
         <textarea
+          ref={area}
           rows={10}
           value={body}
           onChange={(e) => setBody(e.target.value)}
         />
+        <div className="btn-row" style={{ flexWrap: "wrap", marginTop: 6 }}>
+          {phs.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              className="btn small"
+              title={p.hint || ""}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insert(p.key)}
+            >
+              {`{{${p.key}}}`}
+            </button>
+          ))}
+        </div>
       </Field>
+      <div className="sig-head" style={{ marginBottom: 10 }}>
+        <input
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          placeholder="Name this message to save it as a template"
+          aria-label="Template name"
+        />
+        <button
+          type="button"
+          className="btn"
+          disabled={!newName.trim() || !body.trim()}
+          onClick={saveNew}
+        >
+          <Bookmark size={14} /> Save as template
+        </button>
+      </div>
       <Toggle
         checked={quote}
         onChange={setQuote}

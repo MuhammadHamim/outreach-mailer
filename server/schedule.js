@@ -10,7 +10,7 @@ export function computeTimes({ n, mode, at, start, end, tz = 'Asia/Shanghai', wi
   if (mode === 'at') {
     const t = DateTime.fromISO(at, { zone: tz });
     if (!t.isValid) throw new Error('Invalid date/time');
-    const at = Math.max(t.toMillis(), now); return Array(n).fill({ at, until: at + graceMs });
+    const when = Math.max(t.toMillis(), now); return Array(n).fill({ at: when, until: when + graceMs });
   }
   if (mode !== 'range') throw new Error('Unknown schedule mode');
 

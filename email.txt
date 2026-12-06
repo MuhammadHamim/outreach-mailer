@@ -1,0 +1,17 @@
+Dear Professor Zhu,
+
+My name is Muhammad Hamim, a final-year undergraduate student in Electronics and Information Engineering at Nanjing University of Posts and Telecommunications (NJUPT), China. I expect to graduate in June 2027 with a GPA of 4.34/5.00. I have ranked 1st in my class in every semester from my first semester to the present, placing me in the top 1% of my class.
+
+I am currently an embedded firmware intern at Nanjing Qinheng Microelectronics (WCH). I ported Rotorflight helicopter flight-control firmware to the CH32H417 dual-core RISC-V MCU, developed ICM-40608 IMU and SPA06-003 barometer drivers, designed a custom flight-controller PCB and a compact ESC, and validated the integrated system through stable hover testing on a Goosky S1 helicopter. I also won First Prize in the 2025 Embedded AI Development Challenge for deploying a TensorFlow Lite model on a WCH RISC-V MCU.
+
+I am especially interested in your research on Machine Learning; Drone/UAV visual perception, edge machine learning, and intelligent systems at the Division of Intelligence and Computing, Tianjin University. Aligns with my UAV platform expertise and TensorFlow Lite machine learning deployment on edge hardware. My broader interests include embedded firmware and hardware, real-time systems, hardware-software co-design, control engineering, edge AI, and embedded control for UAVs and robots.
+
+I plan to apply for a master's degree starting in Fall 2027 and would be very interested in pursuing my research under your supervision. May I ask whether you are accepting international master's students for Fall 2027? If so, would you be willing to provide a preliminary acceptance or supervisor consent letter to support my admission and Chinese Government Scholarship (CSC) application? I would be grateful for any guidance regarding your availability, preferred application route, and suitable research topics.
+
+I have attached my CV and academic transcript for your review. Thank you very much for your time and consideration. I would be honored to discuss the possibility of joining your research group.
+
+Best regards,
+Muhammad Hamim
+Email: hamim0@qq.com
+Phone / WeChat: +86 15952015392
+GitHub: https://github.com/MuhammadHamim

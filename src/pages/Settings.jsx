@@ -121,7 +121,8 @@ export default function Settings() {
     [tab, setTab] = useState("account");
   const toast = useToast();
   const [sigs, setSigs] = useState([]),
-    [docs, setDocs] = useState([]);
+    [docs, setDocs] = useState([]),
+    [tpls, setTpls] = useState([]);
   useEffect(() => {
     if (s) setForm(s);
   }, [s]);
@@ -133,6 +134,10 @@ export default function Settings() {
     api
       .get("/api/documents")
       .then(setDocs)
+      .catch(() => {});
+    api
+      .get("/api/followup-templates")
+      .then((r) => setTpls(r.items || []))
       .catch(() => {});
   }, []);
   if (!form)
@@ -330,7 +335,10 @@ export default function Settings() {
                     onChange={(v) => set("autoFollowUpSend", v)}
                     label="Also send them automatically on weekday mornings (otherwise they wait as drafts for you to review)"
                   />
-                  <Field label="Signature">
+                  <Field
+                    label="Signature"
+                    hint="Added under every automatic follow-up. Create or edit signatures on the Signatures page."
+                  >
                     <select
                       value={
                         form.autoFollowUpSignatureId ??
@@ -396,16 +404,41 @@ export default function Settings() {
                     )}
                   </Field>
                   <Field
+                    label="Saved follow-up to use"
+                    hint="Save templates from the Follow up window in Emails. Pick one here, or leave it on “Use the message below”."
+                  >
+                    <select
+                      value={form.autoFollowUpTemplateId || ""}
+                      onChange={(e) =>
+                        set("autoFollowUpTemplateId", e.target.value)
+                      }
+                    >
+                      <option value="">Use the message below</option>
+                      {tpls.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field
                     label="Message"
                     hint={
                       <>
-                        Use <code>{"{{name}}"}</code> for the professor's name.
-                        The signature chosen above is added, and your original
+                        Placeholders: <code>{"{{name}}"}</code>{" "}
+                        <code>{"{{university}}"}</code>{" "}
+                        <code>{"{{subject}}"}</code> <code>{"{{email}}"}</code>{" "}
+                        <code>{"{{date}}"}</code> <code>{"{{days}}"}</code>. The
+                        signature chosen above is added, and your original
                         email is quoted below.
+                        {form.autoFollowUpTemplateId
+                          ? " A saved follow-up is selected above, so this text is not used."
+                          : ""}
                       </>
                     }
                   >
                     <textarea
+                      disabled={!!form.autoFollowUpTemplateId}
                       value={
                         form.autoFollowUpText ||
                         form.autoFollowUpDefaultText ||

@@ -39,6 +39,7 @@ import {
 import { startAutoFollowUps, DEFAULT_FOLLOWUP_TEXT } from "./autofollow.js";
 import { registerTracker, upcomingReminders } from "./tracker.js";
 import { registerQuickReplies } from "./quickreply.js";
+import { registerFollowTemplates, renderFollow } from "./followtemplates.js";
 import { classifyReply } from "./classify.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1094,9 +1095,7 @@ app.post(
       const refs = [r.messageId, ...kids.map((k) => k.messageId)].filter(
         Boolean,
       );
-      let text = String(body)
-        .replace(/\{\{\s*name\s*\}\}/gi, r.toName || "")
-        .replace(/\{\{\s*subject\s*\}\}/gi, r.subject);
+      let text = renderFollow(body, r, now); // {{name}}, {{university}}, {{subject}}, {{email}}, {{date}}, {{days}}
       if (quote)
         text +=
           `\n\n\nOn ${new Date(r.sentAt).toDateString()}, ${me} wrote:\n` +
@@ -1385,6 +1384,7 @@ app.post(
 registerInsights(app, { wrap, scheduler });
 registerTracker(app, { wrap, scheduler });
 registerQuickReplies(app, { wrap, scheduler });
+registerFollowTemplates(app, { wrap, builtinText: DEFAULT_FOLLOWUP_TEXT });
 
 // ---------- static site ----------
 const dist = path.join(__dirname, "..", "dist");

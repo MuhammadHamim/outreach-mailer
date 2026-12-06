@@ -5,6 +5,7 @@
 // switch on "send automatically" and it schedules them (weekday mornings, in your time zone) instead.
 import { DateTime } from "luxon";
 import * as db from "./db.js";
+import { renderFollow, getTemplate } from "./followtemplates.js";
 
 const DAY = 86400000;
 const MAX_AGE_DAYS = 60; // never chase emails older than this (e.g. when the feature is first switched on)
@@ -68,16 +69,15 @@ export function startAutoFollowUps({ scheduler, getAccount, prepareHtml, buildFo
       const have = new Set((await db.list("documents")).map((d) => d.id));
       const attachments = (s.autoFollowUpAttachments || []).filter((id) => have.has(id));
       const me = getAccount().name || "me";
-      const template = s.autoFollowUpText || DEFAULT_FOLLOWUP_TEXT;
+      // a saved template (Settings) wins over the plain text; if it was deleted, fall back to the text
+      const saved = await getTemplate(s.autoFollowUpTemplateId).catch(() => null);
+      const template = saved?.text || s.autoFollowUpText || DEFAULT_FOLLOWUP_TEXT;
       let created = 0;
       for (const r of due) {
         const ks = (kids.get(r.id) || []).filter((k) => k.messageId).sort((a, b) => a.sentAt - b.sentAt);
         const refs = [r.messageId, ...ks.map((k) => k.messageId)].filter(Boolean);
         const n = (kids.get(r.id) || []).filter((k) => k.kind === "followup").length + 1;
-        let text = template
-          .replace(/\{\{\s*name\s*\}\}/gi, r.toName || "")
-          .replace(/\{\{\s*subject\s*\}\}/gi, r.subject)
-          .replace(/Professor\s+,/g, "Professor,"); // no name known: "Dear Professor ," -> "Dear Professor,"
+        let text = renderFollow(template, r, now);
         text +=
           `\n\n\nOn ${new Date(r.sentAt).toDateString()}, ${me} wrote:\n` +
           String(r.body || "")

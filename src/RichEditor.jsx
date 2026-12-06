@@ -175,8 +175,8 @@ export default function RichEditor({ value = "", onChange, minHeight = 220 }) {
           }}
           aria-label="Font"
         >
-          {FONTS.map(([value, label]) => (
-            <option key={label} value={value}>
+          {FONTS.map(([fontValue, label]) => (
+            <option key={label} value={fontValue}>
               {label}
             </option>
           ))}

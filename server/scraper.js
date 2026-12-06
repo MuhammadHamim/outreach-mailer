@@ -1076,8 +1076,8 @@ async function enrichFromPublications(p, pageUrl, mode, assist) {
   try {
     if (!isPureProfile(pageUrl)) return p;
     const u = new URL(pageUrl);
-    const pub = await loadParsed(`${u.origin}${u.pathname.replace(/\/$/, "")}/publications/`, mode, () => true, { assist });
-    const titles = publicationTitles(cheerio.load(pub.html), pub.url);
+    const pubPage = await loadParsed(`${u.origin}${u.pathname.replace(/\/$/, "")}/publications/`, mode, () => true, { assist });
+    const titles = publicationTitles(cheerio.load(pubPage.html), pubPage.url);
     if (titles.length < 3) return p;
     const kws = keywordsFromTitles(titles);
     const out = { ...p, recentPapers: titles.slice(0, 5) };

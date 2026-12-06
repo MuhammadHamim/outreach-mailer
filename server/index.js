@@ -1252,8 +1252,15 @@ app.post(
       if (lint.withErrors) throw new Error(blockMessage(lint));
     }
     const tz = opts.tz || scheduler.getSettings().tz;
+    // "Specific time" = start time. The scheduler sends one email every gapMin–gapMax minutes anyway, so
+    // space the planned times the same way; otherwise the later emails of a batch end up marked "missed".
+    const gapMaxMin = scheduler.getSettings().gapMax;
     const times = computeTimes({
       ...opts,
+      minGapMin:
+        opts.mode === "at"
+          ? Math.max(Number(opts.minGapMin) || 0, gapMaxMin)
+          : opts.minGapMin,
       tz,
       n: rows.length,
       graceMs: scheduler.graceMs(),
@@ -1388,7 +1395,7 @@ app.post(
 registerInsights(app, { wrap, scheduler });
 registerTracker(app, { wrap, scheduler });
 registerQuickReplies(app, { wrap, scheduler });
-registerFollowTemplates(app, { wrap, builtinText: DEFAULT_FOLLOWUP_TEXT });
+registerFollowTemplates(app, { wrap, builtinText: DEFAULT_FOLLOWUP_TEXT, getAccount });
 
 // ---------- static site ----------
 const dist = path.join(__dirname, "..", "dist");

@@ -82,7 +82,7 @@ export default function Resumes() {
       const { data, exact, mode: how } = await readResumePdf(f, mode);
       const base = f.name.replace(/\.pdf$/i, '');
       await create(data, data.template && TEMPLATES[data.template] ? data.template : 'classic', exact ? base : how === 'look' ? `${base} (imported)` : `${base} (imported - review)`);
-    } catch (err) { toast(/too large|entity/i.test(err.message) ? 'This PDF is too big to store. Raise the JSON limit of the local server: express.json({ limit: "20mb" }).' : err.message, 'err'); }
+    } catch (ex) { toast(/too large|entity/i.test(ex.message) ? 'This PDF is too big to store. Raise the JSON limit of the local server: express.json({ limit: "20mb" }).' : ex.message, 'err'); }
   };
   const doDelete = async () => { try { await api.del(`/api/resumes/${del.id}`); toast('Resume deleted'); setDel(null); load(); } catch (e) { toast(e.message, 'err'); } };
 

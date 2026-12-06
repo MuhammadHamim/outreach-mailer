@@ -17,9 +17,9 @@ if (creds) {
   try { admin = (await import('firebase-admin')).default; }
   catch { throw new Error('Firestore credentials were found but firebase-admin is not installed. Run: npm install firebase-admin'); }
   admin.initializeApp({ credential: admin.credential.cert(creds) });
-  const fs = admin.firestore();
-  fs.settings({ ignoreUndefinedProperties: true });
-  const col = (c) => fs.collection(c);
+  const fsdb = admin.firestore();
+  fsdb.settings({ ignoreUndefinedProperties: true });
+  const col = (c) => fsdb.collection(c);
   const pack = (d) => ({ id: d.id, ...d.data() });
   impl = {
     list: async (c) => (await col(c).get()).docs.map(pack),
@@ -29,14 +29,14 @@ if (creds) {
     update: (c, id, data) => col(c).doc(id).update(data),
     remove: (c, id) => col(c).doc(id).delete(),
     // atomically move a doc from one status to another; returns false if someone else already did
-    claim: (c, id, from, patch) => fs.runTransaction(async (t) => {
+    claim: (c, id, from, patch) => fsdb.runTransaction(async (t) => {
       const ref = col(c).doc(id); const d = await t.get(ref);
       if (!d.exists || d.data().status !== from) return false;
       t.update(ref, patch); return true;
     }),
-    setMany: async (c, pairs) => { for (const part of chunk(pairs)) { const b = fs.batch(); part.forEach(([id, d]) => b.set(col(c).doc(id), d)); await b.commit(); } },
-    updateMany: async (c, pairs) => { for (const part of chunk(pairs)) { const b = fs.batch(); part.forEach(([id, d]) => b.update(col(c).doc(id), d)); await b.commit(); } },
-    removeMany: async (c, ids) => { for (const part of chunk(ids)) { const b = fs.batch(); part.forEach((id) => b.delete(col(c).doc(id))); await b.commit(); } },
+    setMany: async (c, pairs) => { for (const part of chunk(pairs)) { const b = fsdb.batch(); part.forEach(([id, d]) => b.set(col(c).doc(id), d)); await b.commit(); } },
+    updateMany: async (c, pairs) => { for (const part of chunk(pairs)) { const b = fsdb.batch(); part.forEach(([id, d]) => b.update(col(c).doc(id), d)); await b.commit(); } },
+    removeMany: async (c, ids) => { for (const part of chunk(ids)) { const b = fsdb.batch(); part.forEach((id) => b.delete(col(c).doc(id))); await b.commit(); } },
   };
 } else {
   // Local mode: everything lives in ./data/db.json on this computer.

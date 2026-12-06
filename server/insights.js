@@ -317,9 +317,9 @@ export function registerInsights(app, { wrap, scheduler }) {
     wrap(async (req, res) => {
       if (Array.isArray(req.body?.ids)) {
         const set = new Set(req.body.ids);
-        const rows = (await db.list("emails")).filter((e) => set.has(e.id));
-        const lint = await lintRows(rows);
-        const { rows: _r, ...summary } = lint;
+        const rows = (await db.list("emails")).filter((row) => set.has(row.id));
+        const result = await lintRows(rows);
+        const { rows: _r, ...summary } = result;
         return res.json(summary);
       }
       const e = req.body?.email || {};

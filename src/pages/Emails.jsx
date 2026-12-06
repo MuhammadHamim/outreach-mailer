@@ -38,6 +38,7 @@ import EmailPane from "../EmailPane.jsx";
 import EmailHtml from "../EmailHtml.jsx";
 import ReplyComposer from "../ReplyComposer.jsx";
 import SignaturePicker from "../SignaturePicker.jsx";
+import { adaptSignature } from "../signatureTemplates";
 import { LintSummary } from "../Lint.jsx";
 import FailurePanel from "../FailurePanel.jsx";
 import { CategoryChip } from "../Insights.jsx";
@@ -1049,7 +1050,10 @@ export function ScheduleModal({ ids, tz, onClose, onDone }) {
         pause between them.
       </p>
       {f.mode === "at" && (
-        <Field label="Send at">
+        <Field
+          label="Send at"
+          hint="The first email goes out at this time; the others follow one by one with the pause set in Settings."
+        >
           <input
             type="datetime-local"
             value={f.at}
@@ -1246,8 +1250,9 @@ function TagModal({ rows, all, onClose, onApply }) {
   );
 }
 
+// used only until the server answers (it sends its own generic default text)
 const FOLLOW_TXT =
-  "Dear Professor,\n\nI hope you are doing well. I am following up on my previous email below, in case it was missed. I would be very grateful if you could let me know whether you are able to supervise my bachelor thesis.\n\nThank you very much for your time.\n\nBest regards,\nMuhammad Hamim";
+  "Dear Professor {{name}},\n\nI hope you are doing well. I am following up on my previous email below, in case it was missed. I would be very grateful for any update when you have a moment.\n\nThank you very much for your time.\n\nBest regards,";
 const FALLBACK_PLACEHOLDERS = [
   { key: "name", label: "Name" },
   { key: "university", label: "University" },
@@ -1266,29 +1271,66 @@ function FollowUpModal({ rows, docs, onClose, onCreate }) {
   const [tpls, setTpls] = useState([]),
     [tplId, setTplId] = useState(""),
     [newName, setNewName] = useState(""),
-    [phs, setPhs] = useState(FALLBACK_PLACEHOLDERS);
-  const area = useRef(null);
+    [phs, setPhs] = useState(FALLBACK_PLACEHOLDERS),
+    [sigList, setSigList] = useState([]),
+    [pv, setPv] = useState(null); // preview of the first person's follow-up
+  const area = useRef(null),
+    touched = useRef(false); // true once the person edited / picked a text: then the built-in default must not overwrite it
   const loadTpls = () =>
     api
       .get("/api/followup-templates")
       .then((r) => {
         setTpls(r.items || []);
         if (r.placeholders?.length) setPhs(r.placeholders);
+        if (r.builtin) setBody((b) => (touched.current ? b : r.builtin));
       })
       .catch(() => {});
   useEffect(() => {
     loadTpls();
+    api
+      .get("/api/signatures")
+      .then(setSigList)
+      .catch(() => {});
   }, []); // eslint-disable-line
+  // live preview with the first selected person's details + typo check for {{placeholders}}
+  const firstId = rows[0]?.id;
+  useEffect(() => {
+    const t = setTimeout(
+      () =>
+        api
+          .post("/api/followup-templates/preview", {
+            text: body,
+            emailId: firstId,
+            quote,
+          })
+          .then(setPv)
+          .catch(() => {}),
+      350,
+    );
+    return () => clearTimeout(t);
+  }, [body, quote, firstId]);
   const pick = (id) => {
     setTplId(id);
     const t = tpls.find((x) => x.id === id);
-    if (t) setBody(t.text);
+    if (!t) return;
+    touched.current = true;
+    setBody(t.text);
+    // a template can carry its documents and signature
+    setAtt(new Set((t.attachments || []).filter((d) => docs.some((x) => x.id === d))));
+    const sg = sigList.find((x) => x.id === t.sigId);
+    if (sg) setSig({ id: sg.id, html: adaptSignature(sg).html, css: "" });
   };
+  const tplPayload = () => ({
+    text: body,
+    attachments: [...att],
+    sigId: sig?.id || "",
+    sigHtml: sig?.html || "",
+  });
   const saveNew = async () => {
     try {
       const t = await api.post("/api/followup-templates", {
         name: newName,
-        text: body,
+        ...tplPayload(),
       });
       await loadTpls();
       setTplId(t.id);
@@ -1305,7 +1347,7 @@ function FollowUpModal({ rows, docs, onClose, onCreate }) {
       await api.post("/api/followup-templates", {
         id: cur.id,
         name: cur.name,
-        text: body,
+        ...tplPayload(),
       });
       await loadTpls();
       toast("Template updated");
@@ -1325,6 +1367,7 @@ function FollowUpModal({ rows, docs, onClose, onCreate }) {
   };
   // put {{placeholder}} where the cursor is
   const insert = (key) => {
+    touched.current = true;
     const tok = `{{${key}}}`,
       el = area.current;
     if (!el) return setBody((b) => b + tok);
@@ -1408,7 +1451,10 @@ function FollowUpModal({ rows, docs, onClose, onCreate }) {
           ref={area}
           rows={10}
           value={body}
-          onChange={(e) => setBody(e.target.value)}
+          onChange={(e) => {
+            touched.current = true;
+            setBody(e.target.value);
+          }}
         />
         <div className="btn-row" style={{ flexWrap: "wrap", marginTop: 6 }}>
           {phs.map((p) => (
@@ -1425,6 +1471,28 @@ function FollowUpModal({ rows, docs, onClose, onCreate }) {
           ))}
         </div>
       </Field>
+      {pv?.unknown?.length > 0 && (
+        <p className="hint" style={{ color: "var(--warn, #d97706)" }}>
+          ⚠ Unknown placeholder{pv.unknown.length > 1 ? "s" : ""}:{" "}
+          {pv.unknown.map((u) => (
+            <code key={u}>{u} </code>
+          ))}
+          — check the spelling, it would be sent as written.
+        </p>
+      )}
+      {pv?.text && (
+        <Field
+          label={`Preview${pv.to ? ` — for ${pv.name || pv.to}` : ""}`}
+          hint="How the first follow-up will read. Everyone else gets their own details."
+        >
+          <div
+            className="sig-preview"
+            style={{ whiteSpace: "pre-wrap", maxHeight: 200, overflow: "auto" }}
+          >
+            {pv.text}
+          </div>
+        </Field>
+      )}
       <div className="sig-head" style={{ marginBottom: 10 }}>
         <input
           value={newName}
@@ -1441,6 +1509,9 @@ function FollowUpModal({ rows, docs, onClose, onCreate }) {
           <Bookmark size={14} /> Save as template
         </button>
       </div>
+      <p className="hint" style={{ marginTop: -4 }}>
+        A template also remembers the signature and documents selected below.
+      </p>
       <Toggle
         checked={quote}
         onChange={setQuote}

@@ -404,8 +404,8 @@ export default function Settings() {
                     )}
                   </Field>
                   <Field
-                    label="Saved follow-up to use"
-                    hint="Save templates from the Follow up window in Emails. Pick one here, or leave it on “Use the message below”."
+                    label="Saved follow-up to use (follow-up #1)"
+                    hint="Save templates from the Follow up window in Emails. Pick one here, or leave it on “Use the message below”. A template can bring its own signature and documents."
                   >
                     <select
                       value={form.autoFollowUpTemplateId || ""}
@@ -421,6 +421,34 @@ export default function Settings() {
                       ))}
                     </select>
                   </Field>
+                  {(form.autoFollowUpMax ?? 2) > 1 &&
+                    Array.from(
+                      { length: Math.min(3, Number(form.autoFollowUpMax ?? 2)) - 1 },
+                      (_, k) => k + 1,
+                    ).map((idx) => (
+                      <Field
+                        key={idx}
+                        label={`Follow-up #${idx + 1} uses`}
+                        hint={idx === 1 ? "E.g. a shorter, last-reminder wording for the later follow-ups." : undefined}
+                      >
+                        <select
+                          value={(form.autoFollowUpTemplateIds || [])[idx] || ""}
+                          onChange={(e) => {
+                            const a = [...(form.autoFollowUpTemplateIds || [])];
+                            while (a.length < 3) a.push("");
+                            a[idx] = e.target.value;
+                            set("autoFollowUpTemplateIds", a);
+                          }}
+                        >
+                          <option value="">Same as follow-up #1</option>
+                          {tpls.map((x) => (
+                            <option key={x.id} value={x.id}>
+                              {x.name}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    ))}
                   <Field
                     label="Message"
                     hint={

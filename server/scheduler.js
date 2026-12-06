@@ -24,6 +24,7 @@ let settings = {
   autoFollowUpMax: 2, // at most this many per person
   autoFollowUpSend: false, // false = only drafts to review, true = schedule them too
   autoFollowUpText: "", // empty = built-in default text
+  autoFollowUpTemplateIds: [], // optional different template for follow-up #2, #3 ("" = same as the one above)
   autoFollowUpTemplateId: "", // a saved follow-up template to use instead of the text above ("" = none)
   autoFollowUpSignatureId: null, // null = not chosen yet (uses the default signature), "" = no signature
   autoFollowUpAttachments: [], // document ids attached to every automatic follow-up
@@ -75,6 +76,10 @@ export async function saveSettings(patch) {
       .slice(0, 5);
   if ("autoFollowUpTemplateId" in patch)
     clean.autoFollowUpTemplateId = String(patch.autoFollowUpTemplateId || "").slice(0, 100);
+  if ("autoFollowUpTemplateIds" in patch)
+    clean.autoFollowUpTemplateIds = (Array.isArray(patch.autoFollowUpTemplateIds) ? patch.autoFollowUpTemplateIds : [])
+      .slice(0, 3)
+      .map((x) => String(x || "").slice(0, 100));
   if ("autoFollowUpText" in patch)
     clean.autoFollowUpText = String(patch.autoFollowUpText || "").slice(0, 4000);
   settings = { ...settings, ...clean };

@@ -83,7 +83,7 @@ const shrink = (file, max, square) =>
     img.src = u;
   });
 // ---- QR reading helpers: crops + uniform scaling + blur so round-dot WeChat QR codes decode ----
-const tick = () => new Promise((r) => setTimeout(r, 0));
+const nextFrame = () => new Promise((r) => setTimeout(r, 0));
 function blurGray(src, w, h, r) {
   // separable box blur on a Uint8ClampedArray luminance plane
   const tmp = new Float32Array(w * h), out = new Uint8ClampedArray(w * h), k = 2 * r + 1;
@@ -139,7 +139,7 @@ async function decodeQrImage(image) {
         const data = b ? grayToRgba(blurGray(lum, w, h, b), w, h, true) : grayToRgba(lum, w, h, true);
         const r = jsQR(data, w, h, { inversionAttempts: "attemptBoth" });
         if (r?.data) return r.data;
-        await tick();
+        await nextFrame();
       }
       if (typeof window !== "undefined" && "BarcodeDetector" in window) {
         try { const d = await new window.BarcodeDetector({ formats: ["qr_code"] }).detect(c); if (d[0]?.rawValue) return d[0].rawValue; } catch { /* keep going */ }
@@ -751,8 +751,8 @@ function SigInspector({ ids, items, fields, accent, set, patchItem, resetItemsSt
         {hiddenIds.length > 0 && (
           <div style={sec}>
             <span style={cap}>Hidden items</span>
-            {hiddenIds.map((id) => (
-              <button key={id} type="button" className="btn" onClick={() => restoreItem(id)}>Show “{labelOf(id, items[id])}”</button>
+            {hiddenIds.map((hid) => (
+              <button key={hid} type="button" className="btn" onClick={() => restoreItem(hid)}>Show “{labelOf(hid, items[hid])}”</button>
             ))}
           </div>
         )}
@@ -763,8 +763,8 @@ function SigInspector({ ids, items, fields, accent, set, patchItem, resetItemsSt
     );
 
   if (ids.length > 1) {
-    const texty = ids.filter((id) => ["text", "row"].includes(kindOf(id, items[id])));
-    const same = (k) => (texty.length && texty.every((id) => items[id][k] === items[texty[0]][k]) ? items[texty[0]][k] : undefined);
+    const texty = ids.filter((tid) => ["text", "row"].includes(kindOf(tid, items[tid])));
+    const same = (k) => (texty.length && texty.every((tid) => items[tid][k] === items[texty[0]][k]) ? items[texty[0]][k] : undefined);
     return (
       <>
         {alignRow}

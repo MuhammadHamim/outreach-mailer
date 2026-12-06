@@ -71,7 +71,7 @@ async function syncAccount(a) {
     sent.filter((e) => e.messageId).map((e) => [norm(e.messageId), e]),
   );
   const byAddr = new Map();
-  for (const e of sent.sort((a, b) => a.sentAt - b.sentAt)) {
+  for (const e of sent.sort((x, y) => x.sentAt - y.sentAt)) {
     const k = e.to.toLowerCase();
     (byAddr.get(k) || byAddr.set(k, []).get(k)).push(e);
   }
@@ -180,9 +180,9 @@ async function syncAccount(a) {
           quoted,
           auto,
           category,
-          attachments: (mail.attachments || []).map((a) => ({
-            filename: a.filename || "file",
-            size: a.size || 0,
+          attachments: (mail.attachments || []).map((att) => ({
+            filename: att.filename || "file",
+            size: att.size || 0,
           })),
           read: false,
           createdAt: Date.now(),

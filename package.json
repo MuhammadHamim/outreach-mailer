@@ -8,6 +8,8 @@
   },
   "scripts": {
     "build": "vite build",
+    "test": "node --test",
+    "lint": "npx --yes eslint@9 server src",
     "start": "node server/index.js",
     "dev:server": "node --watch server/index.js",
     "dev:client": "vite",

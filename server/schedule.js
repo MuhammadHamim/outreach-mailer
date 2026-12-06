@@ -10,7 +10,9 @@ export function computeTimes({ n, mode, at, start, end, tz = 'Asia/Shanghai', wi
   if (mode === 'at') {
     const t = DateTime.fromISO(at, { zone: tz });
     if (!t.isValid) throw new Error('Invalid date/time');
-    const when = Math.max(t.toMillis(), now); return Array(n).fill({ at: when, until: when + graceMs });
+    // first email at the chosen time, the others spaced by minGapMin (0 = all at once)
+    const when = Math.max(t.toMillis(), now), stepMs = Math.max(0, minGapMin) * 60000;
+    return Array.from({ length: n }, (_, i) => ({ at: when + i * stepMs, until: when + i * stepMs + graceMs }));
   }
   if (mode !== 'range') throw new Error('Unknown schedule mode');
 

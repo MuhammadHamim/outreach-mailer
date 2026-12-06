@@ -121,9 +121,9 @@ function compileLayout(LI, parts, a) {
     for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) occ[r][c] = it;
     Object.assign(it, { c0, c1, r0, r1 });
   });
-  const W = xs[xs.length - 1];
+  const tableW = xs[xs.length - 1];
   const zero = "padding:0;font-size:0;line-height:0;";
-  let t = `<table cellpadding="0" cellspacing="0" border="0" width="${W + 1}" style="width:${W + 1}px;border-collapse:collapse;table-layout:fixed;">`;
+  let t = `<table cellpadding="0" cellspacing="0" border="0" width="${tableW + 1}" style="width:${tableW + 1}px;border-collapse:collapse;table-layout:fixed;">`;
   t += `<tr>${cw.map((w) => `<td width="${w}" style="width:${w}px;height:0;${zero}"></td>`).join("")}<td width="1" style="width:1px;height:0;${zero}"></td></tr>`;
   rh.forEach((h, r) => {
     t += "<tr>";
@@ -162,7 +162,7 @@ export const SIGNATURES = [{
     const textOnly = f.iconStyle === "text"; // text labels instead of icons (for webmail that blocks images)
     const base = String(f.iconBase || "").trim().replace(/\/+$/, "");
     const src = (name) => (base ? `${base}/${name}.png` : iconPng(name, a));
-    const img = (name, s) => `<img src="${esc(src(name))}" width="${s}" height="${s}" alt="${ICON_LABELS[name]}" style="display:block;border:0;width:${s}px;height:${s}px;cursor:pointer;">`;
+    const img = (name, iconPx) => `<img src="${esc(src(name))}" width="${iconPx}" height="${iconPx}" alt="${ICON_LABELS[name]}" style="display:block;border:0;width:${iconPx}px;height:${iconPx}px;cursor:pointer;">`;
 
     // ---- per-element design overrides: styles[id] = { dx, dy, align, color, bg, size, bold, italic, font, link, shape, radius } ----
     // classic layout: f.styles (ids: pic, name, title, org, contacts, social, cta, tag; dx/dy become margins)

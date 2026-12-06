@@ -5,7 +5,7 @@
 // switch on "send automatically" and it schedules them (weekday mornings, in your time zone) instead.
 import { DateTime } from "luxon";
 import * as db from "./db.js";
-import { renderFollow, getTemplate } from "./followtemplates.js";
+import { renderFollow, getTemplate, quoteOriginal } from "./followtemplates.js";
 
 const DAY = 86400000;
 const MAX_AGE_DAYS = 60; // never chase emails older than this (e.g. when the feature is first switched on)
@@ -69,21 +69,35 @@ export function startAutoFollowUps({ scheduler, getAccount, prepareHtml, buildFo
       const have = new Set((await db.list("documents")).map((d) => d.id));
       const attachments = (s.autoFollowUpAttachments || []).filter((id) => have.has(id));
       const me = getAccount().name || "me";
-      // a saved template (Settings) wins over the plain text; if it was deleted, fall back to the text
-      const saved = await getTemplate(s.autoFollowUpTemplateId).catch(() => null);
-      const template = saved?.text || s.autoFollowUpText || DEFAULT_FOLLOWUP_TEXT;
+      // Which saved template for which follow-up number: #1 uses the Settings template, #2/#3 may have their own.
+      // A deleted template falls back to the plain Settings text. A template can carry its own signature + documents.
+      const base = await getTemplate(s.autoFollowUpTemplateId).catch(() => null);
+      const tplCache = new Map();
+      const tplFor = async (n) => {
+        const id = (s.autoFollowUpTemplateIds || [])[n - 1];
+        if (!id) return base;
+        if (!tplCache.has(id)) tplCache.set(id, (await getTemplate(id).catch(() => null)) || base);
+        return tplCache.get(id);
+      };
+      const sigCache = new Map();
+      const sigOf = async (t) => {
+        if (!t?.sigId) return sigSafe;
+        if (!sigCache.has(t.sigId)) {
+          const html = t.sigHtml || (await db.get("signatures", t.sigId))?.html || "";
+          sigCache.set(t.sigId, html ? await prepareHtml(html) : sigSafe); // signature deleted -> the Settings one
+        }
+        return sigCache.get(t.sigId);
+      };
       let created = 0;
       for (const r of due) {
         const ks = (kids.get(r.id) || []).filter((k) => k.messageId).sort((a, b) => a.sentAt - b.sentAt);
         const refs = [r.messageId, ...ks.map((k) => k.messageId)].filter(Boolean);
         const n = (kids.get(r.id) || []).filter((k) => k.kind === "followup").length + 1;
-        let text = renderFollow(template, r, now);
-        text +=
-          `\n\n\nOn ${new Date(r.sentAt).toDateString()}, ${me} wrote:\n` +
-          String(r.body || "")
-            .split("\n")
-            .map((l) => `> ${l}`)
-            .join("\n");
+        const tpl = await tplFor(n);
+        const template = tpl?.text || s.autoFollowUpText || DEFAULT_FOLLOWUP_TEXT;
+        const sigForThis = await sigOf(tpl);
+        const attachForThis = [...new Set([...attachments, ...(tpl?.attachments || []).filter((id) => have.has(id))])];
+        const text = renderFollow(template, r, now) + quoteOriginal(r, me);
         const send = !!s.autoFollowUpSend && !!s.autoFollowUp; // a manual "check now" with the feature off only drafts
         const sendAt = send ? nextMorning(s.tz) : null;
         await db.set("emails", db.newId(), {
@@ -93,9 +107,9 @@ export function startAutoFollowUps({ scheduler, getAccount, prepareHtml, buildFo
           toName: r.toName,
           subject: /^re:/i.test(r.subject) ? r.subject : `Re: ${r.subject}`,
           body: text,
-          html: await buildFollowHtml(text, sigSafe),
-          sigHtml: sigSafe,
-          attachments,
+          html: await buildFollowHtml(text, sigForThis),
+          sigHtml: sigForThis,
+          attachments: attachForThis,
           status: send ? "scheduled" : "draft",
           kind: "followup",
           auto: true,

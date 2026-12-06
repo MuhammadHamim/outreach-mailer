@@ -22,7 +22,7 @@ export default function Dashboard() {
   ];
   const cards = [
     ['Drafts', c.draft || 0, FileText, 'slate'], ['Scheduled', c.scheduled || 0, Clock, 'blue'],
-    ['Sent', (c.sent || 0) + (c.replied || 0), CheckCircle2, 'green'], ['Failed', c.failed || 0, AlertTriangle, 'red'],
+    ['Sent', (c.sent || 0) + (c.replied || 0), CheckCircle2, 'green'], ['Failed / bounced', (c.failed || 0) + (c.bounced || 0), AlertTriangle, 'red'],
   ];
   return (
     <div className="page">
@@ -53,13 +53,14 @@ export default function Dashboard() {
           <div key={label} className={`stat ${tone}`}><span className="stat-ic"><Icon size={18} /></span><div><div className="stat-n">{n}</div><div className="stat-l">{label}</div></div></div>
         ))}
       </section>
-      {(d.unreadReplies > 0 || d.followUpDue > 0 || c.missed > 0 || d.autoDrafts > 0 || d.reminders?.count > 0) && (
+      {(d.unreadReplies > 0 || d.followUpDue > 0 || c.missed > 0 || c.bounced > 0 || d.autoDrafts > 0 || d.reminders?.count > 0) && (
         <div className="alert-row">
           {d.unreadReplies > 0 && <Link to="/emails" className="alert green"><MessageCircle size={16} /> <b>{d.unreadReplies}</b> unread repl{d.unreadReplies > 1 ? 'ies' : 'y'}</Link>}
           {d.reminders?.count > 0 && <Link to="/pipeline" className="alert amber"><CalendarClock size={16} /> <b>{d.reminders.count}</b> reminder{d.reminders.count > 1 ? 's' : ''} need attention</Link>}
           {d.hotUnread > 0 && <Link to="/pipeline" className="alert green"><Sparkles size={16} /> <b>{d.hotUnread}</b> look{d.hotUnread > 1 ? '' : 's'} interested</Link>}
           {d.autoDrafts > 0 && <Link to="/emails" className="alert amber"><CornerUpLeft size={16} /> <b>{d.autoDrafts}</b> auto follow-up draft{d.autoDrafts > 1 ? 's' : ''} to review</Link>}
           {d.followUpDue > 0 && <Link to="/emails" className="alert amber"><BellRing size={16} /> <b>{d.followUpDue}</b> need a follow-up</Link>}
+          {c.bounced > 0 && <Link to="/emails" className="alert red"><AlertTriangle size={16} /> <b>{c.bounced}</b> bounced - fix the address and resend</Link>}
           {c.missed > 0 && <Link to="/emails" className="alert red"><AlertTriangle size={16} /> <b>{c.missed}</b> missed their time</Link>}
         </div>
       )}

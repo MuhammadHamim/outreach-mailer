@@ -3,6 +3,7 @@ import net from "node:net";
 import crypto from "node:crypto";
 import * as db from "./db.js";
 import { byId, explainError, imapFor } from "./providers.js";
+import { describeSendError } from "./bounce.js";
 
 export const mailMode = process.env.MAIL_MODE === "dry" ? "dry" : "smtp";
 
@@ -314,6 +315,7 @@ export async function sendEmail({
     tries.push({ label: "plain text only", html: "", extra: [] });
   }
   let lastErr;
+  const attempts = []; // kept for the failure log
   for (const [i, t] of tries.entries()) {
     try {
       const info = await getTransport(a).sendMail({
@@ -337,6 +339,12 @@ export async function sendEmail({
       return info.messageId;
     } catch (e) {
       lastErr = e;
+      const txt = String(e.response || e.message).replace(/\s+/g, " ").slice(0, 200);
+      const lead = String(e.responseCode || e.code || "");
+      attempts.push({
+        label: t.label,
+        result: !lead || txt.startsWith(lead) ? txt : `${lead} ${txt}`,
+      });
       console.warn(
         `[send] ${to} attempt ${i + 1}/${tries.length} (${t.label}) failed: ${e.responseCode || e.code || ""} ${String(e.response || e.message).slice(0, 200)}`,
       );
@@ -346,7 +354,23 @@ export async function sendEmail({
   const message = explainError(lastErr, a.provider);
   if (AUTH_OR_NET.has(lastErr.code))
     health.set(a.id, { ok: false, at: Date.now(), message }); // a bad recipient shouldn't mark the account as broken
-  throw new Error(message);
+  const failure = describeSendError(lastErr, {
+    to,
+    subject,
+    account: a.email,
+    provider: byId(a.provider).name,
+    host: server(a).host,
+    attempts,
+    advice: message,
+  });
+  // account / network / limit / spam problems keep the provider's own advice; recipient problems get the specific one
+  const err = new Error(
+    ["auth", "network", "rate", "spam", "account"].includes(failure.category)
+      ? message
+      : failure.summary,
+  );
+  err.failure = failure; // the scheduler stores this on the email
+  throw err;
 }
 
 export async function smtpCheck(accountId) {

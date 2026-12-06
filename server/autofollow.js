@@ -10,7 +10,7 @@ import { renderFollow, getTemplate } from "./followtemplates.js";
 const DAY = 86400000;
 const MAX_AGE_DAYS = 60; // never chase emails older than this (e.g. when the feature is first switched on)
 const PER_RUN = 25; // safety valve: at most this many follow-ups per check
-const PENDING = ["draft", "scheduled", "sending", "failed", "missed"];
+const PENDING = ["draft", "scheduled", "sending", "failed", "bounced", "missed"];
 
 export const DEFAULT_FOLLOWUP_TEXT =
   "Dear Professor {{name}},\n\nI hope you are doing well. I am following up on my previous email below, in case it was missed. I would be very grateful for any update when you have a moment.\n\nThank you very much for your time.\n\nBest regards,";

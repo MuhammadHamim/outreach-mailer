@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { Badge, copyText, fmtTime, useToast } from "./ui.jsx";
 import EmailHtml from "./EmailHtml.jsx";
+import FailurePanel from "./FailurePanel.jsx";
 
 // Plain-text preview of a body that may be HTML (never injects markup)
 const toText = (b = "") =>
@@ -113,9 +114,7 @@ export default function EmailPane({
           </>
         )}
       </dl>
-      {e.status === "failed" && e.error && (
-        <div className="banner warn">{e.error}</div>
-      )}
+      <FailurePanel email={e} tz={tz} compact />
       {e.html ? (
         <EmailHtml id={e.id} html={e.html} className="pane-body" />
       ) : (

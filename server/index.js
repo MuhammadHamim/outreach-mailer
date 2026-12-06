@@ -849,8 +849,11 @@ app.patch(
       patch.html = e.sigHtml
         ? await buildFollowHtml(patch.body, e.sigHtml)
         : "";
+    if (patch.to) patch.to = String(patch.to).trim();
     if (patch.to && !/^\S+@\S+\.\S+$/.test(patch.to))
       throw new Error("Invalid email address");
+    if (patch.to && patch.to.toLowerCase() !== String(e.to).toLowerCase())
+      patch.prevTo = [...(e.prevTo || []), e.to].slice(-10); // so the log can say "this bounce was for the OLD address"
     if ("tags" in req.body) patch.tags = normTags(req.body.tags);
     if ("noFollowUp" in req.body) patch.noFollowUp = !!req.body.noFollowUp;
     if ("stage" in req.body) {
@@ -1235,13 +1238,13 @@ app.post(
       .filter(
         (e) =>
           idSet.has(e.id) &&
-          ["draft", "scheduled", "failed", "missed"].includes(e.status) &&
+          ["draft", "scheduled", "failed", "bounced", "missed"].includes(e.status) &&
           e.kind !== "reply",
       )
       .sort((a, b) => a.createdAt - b.createdAt || a.order - b.order);
     if (!rows.length)
       throw new Error(
-        "Nothing to schedule (only draft, scheduled or failed emails can be scheduled)",
+        "Nothing to schedule (only draft, scheduled, failed or bounced emails can be scheduled)",
       );
     if (doShuffle) rows = shuffle(rows);
     if (!preview && !ignoreLint) {
@@ -1278,6 +1281,7 @@ app.post(
           sendAt: p.sendAt,
           windowEnd: p.until,
           error: null,
+          failure: null,
         },
       ]),
     );

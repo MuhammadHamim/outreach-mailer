@@ -39,6 +39,7 @@ import EmailHtml from "../EmailHtml.jsx";
 import ReplyComposer from "../ReplyComposer.jsx";
 import SignaturePicker from "../SignaturePicker.jsx";
 import { LintSummary } from "../Lint.jsx";
+import FailurePanel from "../FailurePanel.jsx";
 import { CategoryChip } from "../Insights.jsx";
 
 // forget ?compose=... once the window is closed, so a reload does not open it again
@@ -52,6 +53,7 @@ const STATUSES = [
   "sent",
   "replied",
   "failed",
+  "bounced",
   "missed",
 ];
 const pad = (n) => String(n).padStart(2, "0");
@@ -385,11 +387,12 @@ export default function Emails() {
     setSyncing(true);
     try {
       const r = await api.post("/api/inbox/sync");
-      toast(
-        r.newReplies
-          ? `${r.newReplies} new repl${r.newReplies > 1 ? "ies" : "y"}`
-          : "No new replies",
-      );
+      const parts = [];
+      if (r.newReplies)
+        parts.push(`${r.newReplies} new repl${r.newReplies > 1 ? "ies" : "y"}`);
+      if (r.newBounces)
+        parts.push(`${r.newBounces} bounced email${r.newBounces > 1 ? "s" : ""}`);
+      toast(parts.length ? parts.join(", ") : "No new replies");
     } catch (x) {
       toast(x.message, "err");
     }
@@ -472,7 +475,7 @@ export default function Emails() {
           <button className={!status ? "on" : ""} onClick={() => setStatus("")}>
             All <b>{base.length}</b>
           </button>
-          {STATUSES.filter((s) => s !== "missed" || counts.missed).map((s) => (
+          {STATUSES.filter((s) => !["missed", "bounced"].includes(s) || counts[s]).map((s) => (
             <button
               key={s}
               className={status === s ? "on" : ""}
@@ -750,7 +753,7 @@ export default function Emails() {
                       Follow up
                     </span>
                   )}
-                  {e.status === "failed" && e.error && (
+                  {["failed", "bounced"].includes(e.status) && e.error && (
                     <small className="err-line" title={e.error}>
                       {e.error}
                     </small>
@@ -1669,7 +1672,10 @@ export function EditModal({
                   )
                 }
               >
-                <Send size={16} /> Send now
+                <Send size={16} />{" "}
+                {["failed", "bounced"].includes(email.status)
+                  ? "Resend now"
+                  : "Send now"}
               </button>
             )}
             {email.status === "sent" && (
@@ -1789,9 +1795,7 @@ export function EditModal({
         />
       ) : (
         <>
-          {email.status === "failed" && (
-            <div className="form-err">{email.error}</div>
-          )}
+          <FailurePanel email={email} to={f.to} tz={tz} />
           <div className="form-grid">
             <Field label="To">
               <input

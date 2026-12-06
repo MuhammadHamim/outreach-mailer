@@ -4,6 +4,7 @@ import { DateTime } from "luxon";
 import * as db from "./db.js";
 import { sendEmail, pickAccountId } from "./mailer.js";
 import { syncReplies } from "./inbox.js";
+import { describeSendError, interruptedFailure } from "./bounce.js";
 
 const queue = new Map(); // emailId -> { at, until }  (ms)
 let busy = false,
@@ -150,9 +151,14 @@ async function tick() {
       await db.set("settings", "counter", counter);
       console.log(`[send] ok -> ${email.to}`);
     } catch (e) {
+      const failure =
+        e.failure ||
+        describeSendError(e, { to: email.to, subject: email.subject });
       await db.update("emails", id, {
         status: "failed",
-        error: String(e.message || e).slice(0, 300),
+        error: failure.summary.slice(0, 300),
+        failure,
+        failures: [...(email.failures || []), failure].slice(-20),
       });
       console.error(`[send] FAILED -> ${email.to}: ${e.message}`);
     }
@@ -176,14 +182,19 @@ export async function start() {
   const stale = await db.listWhere("emails", "status", "sending");
   await db.updateMany(
     "emails",
-    stale.map((e) => [
-      e.id,
-      {
-        status: "failed",
-        error:
-          "Interrupted while sending - check the Sent folder of your mailbox before retrying",
-      },
-    ]),
+    stale.map((e) => {
+      const failure = interruptedFailure(e);
+      return [
+        e.id,
+        {
+          status: "failed",
+          error:
+            "Interrupted while sending - check the Sent folder of your mailbox before retrying",
+          failure,
+          failures: [...(e.failures || []), failure].slice(-20),
+        },
+      ];
+    }),
   );
   await reload();
   await sweepMissed();

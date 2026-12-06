@@ -4,7 +4,8 @@ import { simpleParser } from "mailparser";
 import { createHash } from "node:crypto";
 import * as db from "./db.js";
 import { imapCredentials, mailMode, allAccounts } from "./mailer.js";
-import { explainImapError } from "./providers.js";
+import { explainImapError, byId } from "./providers.js";
+import { bounceSignal, parseBounce, bounceFailure } from "./bounce.js";
 import { classifyReply, CATEGORIES } from "./classify.js";
 
 let running = false;
@@ -87,6 +88,7 @@ async function syncAccount(a) {
   });
   client.on("error", () => {});
   let newReplies = 0,
+    newBounces = 0,
     checked = 0;
   try {
     await client.connect();
@@ -99,6 +101,7 @@ async function syncAccount(a) {
         uids = uids.filter((u) => u > state.lastUid);
       checked = uids.length;
       const candidates = [];
+      const bounces = []; // UIDs of delivery-failure notices (mailer-daemon, postmaster...)
       if (uids.length) {
         for await (const m of client.fetch(
           uids.join(","),
@@ -106,17 +109,29 @@ async function syncAccount(a) {
             uid: true,
             envelope: true,
             internalDate: true,
-            headers: ["references", "in-reply-to"],
+            headers: ["references", "in-reply-to", "content-type", "x-failed-recipients"],
           },
           { uid: true },
         )) {
           const from = (m.envelope.from?.[0]?.address || "").toLowerCase();
           if (!from || from === me) continue;
           const hdr = m.headers ? m.headers.toString() : "";
-          const refs = [m.envelope.inReplyTo, ...(hdr.match(/<[^>]+>/g) || [])]
+          // only the References / In-Reply-To lines hold message ids (Content-Type etc. must not be scanned)
+          const refHdr = hdr
+            .replace(/\r?\n[ \t]+/g, " ")
+            .split(/\r?\n/)
+            .filter((l) => /^(references|in-reply-to):/i.test(l))
+            .join(" ");
+          const refs = [m.envelope.inReplyTo, ...(refHdr.match(/<[^>]+>/g) || [])]
             .map(norm)
             .filter(Boolean);
           let parent = refs.map((r) => byMsg.get(r)).find(Boolean);
+          // a delivery-failure notice is not a reply: collect it and handle it below
+          const sig = bounceSignal({ from, subject: m.envelope.subject, headers: hdr });
+          if (sig === "strong" || (sig === "weak" && !parent)) {
+            bounces.push(m.uid);
+            continue;
+          }
           const date = m.envelope.date
             ? +new Date(m.envelope.date)
             : +m.internalDate;
@@ -199,6 +214,52 @@ async function syncAccount(a) {
         }
         newReplies++;
       }
+      // ----- bounces: connect each failure notice to the email it is about and mark that email "bounced" -----
+      for (const uid of bounces) {
+        const msg = await client.fetchOne(String(uid), { source: true }, { uid: true });
+        if (!msg?.source) continue;
+        const mail = await simpleParser(msg.source);
+        const bid = createHash("sha1")
+          .update(String(mail.messageId || `${validity}-${uid}`))
+          .digest("hex")
+          .slice(0, 24);
+        if (await db.get("bounces", bid)) continue; // already handled
+        const info = parseBounce(mail, { exclude: [me] });
+        if (!info) continue; // delay warning, receipt or not a failure notice
+        // which email? 1) our Message-ID quoted inside the notice  2) the recipient address that failed
+        let target;
+        for (const mm of msg.source.toString("utf8").matchAll(/<([^<>\s]+)>/g)) {
+          target = byMsg.get(norm(mm[1]));
+          if (target) break;
+        }
+        const when = +new Date(mail.date || Date.now());
+        if (!target && info.recipient) {
+          const list = (byAddr.get(info.recipient) || []).filter((e) => e.sentAt <= when + 60000);
+          target = list[list.length - 1];
+        }
+        if (!target) continue;
+        const cur = await db.get("emails", target.id);
+        if (!cur || cur.status !== "sent") continue; // only an email still marked "sent" can turn into "bounced"
+        const failure = bounceFailure(info, {
+          to: cur.to,
+          subject: cur.subject,
+          account: cred.address,
+          provider: byId(cred.provider).name,
+          bounceFrom: mail.from?.value?.[0]?.address || "",
+          bounceSubject: mail.subject || "",
+          at: Date.now(),
+        });
+        await db.update("emails", cur.id, {
+          status: "bounced",
+          bouncedAt: failure.at,
+          error: failure.summary.slice(0, 300),
+          failure,
+          failures: [...(cur.failures || []), failure].slice(-20),
+        });
+        await db.set("bounces", bid, { emailId: cur.id, at: Date.now() });
+        newBounces++;
+        console.log(`[bounce] ${cur.to}: ${failure.summary}`);
+      }
       await db.set("settings", `inbox_${a.id}`, {
         validity,
         lastUid: uids.length ? Math.max(...uids) : state.lastUid || 0,
@@ -220,12 +281,13 @@ async function syncAccount(a) {
     running = false;
     status.syncing = false;
   }
-  return { checked, newReplies };
+  return { checked, newReplies, newBounces };
 }
 
 export async function syncReplies() {
   let checked = 0,
     newReplies = 0,
+    newBounces = 0,
     skipped = true,
     ran = 0;
   const errors = [];
@@ -236,6 +298,7 @@ export async function syncReplies() {
       if (!r.skipped) skipped = false;
       checked += r.checked || 0;
       newReplies += r.newReplies || 0;
+      newBounces += r.newBounces || 0;
     } catch (e) {
       errors.push(`${a.email}: ${e.message}`);
     }
@@ -244,6 +307,7 @@ export async function syncReplies() {
   return {
     checked,
     newReplies,
+    newBounces,
     ...(skipped ? { skipped: true } : {}),
     ...(errors.length ? { errors } : {}),
   };
